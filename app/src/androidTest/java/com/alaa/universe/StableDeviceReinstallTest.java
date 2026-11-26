@@ -23,7 +23,8 @@ public class StableDeviceReinstallTest {
   try(java.io.FileWriter f=new java.io.FileWriter(new java.io.File(ctx.getExternalFilesDir(null),"stable-proof.json"))){f.write(new JSONObject().put("code",code).put("playlistRestored",config[0]!=null).toString());}
   if(active){
    android.content.Intent intent=new android.content.Intent(ctx,HomeActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-   ins.startActivitySync(intent);
+   HomeActivity nativeActivity=(HomeActivity)ins.startActivitySync(intent);
+   ins.runOnMainSync(()->nativeActivity.getUpdater().close());
    java.lang.reflect.Method showing=ZeroTapActivationTest.class.getDeclaredMethod("showing",String.class);showing.setAccessible(true);
    boolean visible=false;long end=System.nanoTime()+60_000_000_000L;
    while(System.nanoTime()<end && !visible){ins.waitForIdleSync();visible=(Boolean)showing.invoke(null,"Stable reinstall fixture");if(!visible)Thread.sleep(500);}

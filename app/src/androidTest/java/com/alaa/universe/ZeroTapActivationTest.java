@@ -46,6 +46,7 @@ public class ZeroTapActivationTest {
   android.content.Intent i=new android.content.Intent(ins.getTargetContext(),HomeActivity.class);
   i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
   HomeActivity a=(HomeActivity)ins.startActivitySync(i);
+  ins.runOnMainSync(()->a.getUpdater().close());
   final ProviderUi ui=a.getScreen().getProvider();
   final int[] polls={0};
   final String[] code={null};final int[] regCalls={0};final Set<String> codes=new HashSet<>();

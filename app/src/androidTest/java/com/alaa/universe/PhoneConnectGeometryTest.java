@@ -30,6 +30,7 @@ public class PhoneConnectGeometryTest {
  @Test public void compactCenteredCardWithFixedFooterAndVisibleFields() throws Exception {
   android.content.Intent i=new android.content.Intent(ins().getTargetContext(),HomeActivity.class);i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
   HomeActivity a=(HomeActivity)ins().startActivitySync(i);
+  ins().runOnMainSync(()->a.getUpdater().close());
   ins().waitForIdleSync();Thread.sleep(1500);ins().waitForIdleSync();
   View root=null;
   for(int tries=0;tries<6&&root==null;tries++){
