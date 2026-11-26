@@ -73,4 +73,38 @@ class ProviderBrowseCacheTest {
         val hiddenEpoch=repo.visibilityRevision
         repo.clear();assertNotEquals(hiddenEpoch,repo.visibilityRevision)
     }
+    @Test fun asyncRefreshWhileLiveRebuildsInvalidatedBrowseIndex() {
+        val controller=Robolectric.buildActivity(Activity::class.java).setup()
+        val activity=controller.get()
+        val screen=UniverseScreen(activity);activity.setContentView(screen)
+        val ui=screen.provider
+        val fixture=java.util.concurrent.atomic.AtomicReference("#EXTM3U\n#EXTINF:-1 group-title=\"News\",Original channel\nhttps://fixture.invalid/old.ts\n")
+        val vault=CredentialVault(activity,{javax.crypto.spec.SecretKeySpec(ByteArray(16){11},"AES")},"browse-async-refresh-test")
+        vault.clear()
+        val repo=ProviderRepository(vault){fixture.get()}
+        val initial=repo.connect(ProviderLogin("Refresh fixture","",m3uUrl="https://fixture.invalid/list.m3u"))
+        set(ui,"manualRepository",repo);set(ui,"snapshot",initial)
+        val worker=get(ui,"worker") as java.util.concurrent.ExecutorService
+        fun settle() { repeat(8) {
+            worker.submit {}.get(10,java.util.concurrent.TimeUnit.SECONDS)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } }
+        fun names():List<String> {
+            fun collect(v:android.view.View):List<String> =
+                (if(v is TextView)listOf(v.text.toString())else emptyList())+
+                (if(v is ViewGroup)(0 until v.childCount).flatMap{collect(v.getChildAt(it))}else emptyList())
+            return collect(screen)
+        }
+        try {
+            screen.live();settle()
+            assertTrue(names().contains("Original channel"))
+            fixture.set("#EXTM3U\n#EXTINF:-1 group-title=\"News\",Updated channel\nhttps://fixture.invalid/new.ts\n")
+            ui.refresh(false);settle()
+            assertEquals("live",screen.page)
+            assertTrue("Refresh must repaint the active page after snapshot invalidates its index",names().contains("Updated channel"))
+            assertFalse(names().contains("Original channel"))
+            assertFalse(names().contains("Loading…"))
+        } finally {ui.close();vault.clear();controller.destroy()}
+    }
+
 }

@@ -407,7 +407,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         worker.execute {
             val cached=runCatching{manualRepository.cached()}.getOrNull()
             val http=runCatching{repository.login()?.allowHttp==true}.getOrDefault(false)
-            main.post{if(!closed&&startToken==generation&&!panelSelected){snapshot=cached;imageHttpAllowed=http;if(screen.page=="home")screen.home();refresh(false)}}
+            main.post{if(!closed&&startToken==generation&&!panelSelected){snapshot=cached;imageHttpAllowed=http;redrawBrowsePage();refresh(false)}}
         }
     }
     fun refresh(notify:Boolean=true) {
@@ -432,7 +432,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             main.post {
                 busy=false
                 if(!closed&&token==generation){
-                    result.onSuccess{snapshot=it;if(screen.page=="home")screen.home();if(notify)toast("Playlist updated")}
+                    result.onSuccess{snapshot=it;redrawBrowsePage();if(notify)toast("Playlist updated")}
                     result.onFailure { error ->
                         if(notify) toast(if(error is ProviderFailure) error.message.orEmpty() else "Refresh failed. Saved playlist remains available.")
                     }
