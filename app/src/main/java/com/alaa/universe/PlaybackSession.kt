@@ -65,7 +65,7 @@ class PlaybackSession(
             val url=repository.streamUrl(item)
             val p=player?:ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory {
-                    PlaylistDataSource(DefaultHttpDataSource.Factory().setUserAgent("universe-Alaa/0.2")
+                    PlaylistDataSource(DefaultHttpDataSource.Factory().setUserAgent(ProviderRepository.PROVIDER_USER_AGENT)
                         .setConnectTimeoutMs(15000).setReadTimeoutMs(20000).setAllowCrossProtocolRedirects(false).createDataSource(), allowContent = { entry?.let { repository.isVisible(it) } == true }) { repository.login()?.allowHttp==true }
                 }))
                 .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build().also {

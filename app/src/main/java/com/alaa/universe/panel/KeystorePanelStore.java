@@ -13,9 +13,16 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class KeystorePanelStore implements PanelClient.Store {
     private final AtomicFile file;
     private final String alias;
+    private final Context context;
     public KeystorePanelStore(Context context) {
+        this.context=context.getApplicationContext();
         file=new AtomicFile(new File(context.getNoBackupFilesDir(),"universe-panel-v2"));
         alias=context.getPackageName()+".panel.v2";
+    }
+    @Override public StablePanelIdentity stableIdentity() throws Exception {
+        if(android.os.Build.VERSION.SDK_INT<26) return null;
+        return StablePanelIdentity.fromAndroidId(android.provider.Settings.Secure.getString(
+            context.getContentResolver(),android.provider.Settings.Secure.ANDROID_ID));
     }
     private SecretKey key(boolean create) throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore"); ks.load(null);

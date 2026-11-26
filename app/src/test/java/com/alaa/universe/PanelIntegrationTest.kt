@@ -76,6 +76,40 @@ class PanelIntegrationTest {
         assertTrue(liveRepo.cached()!!.entries.size>1000)
         java.io.File("build/test-artifacts/panel-live-049.txt").apply{parentFile.mkdirs();writeText("Read-only exact owner playlist row; simulated authenticated panel transport; real HTTPS catalogue; Active; channels="+liveRepo.cached()!!.entries.size)}
     }
+    @Test fun refusedPlaylistIsNotResentByEachPollButRefreshAndNewAssignmentStillWork() {
+        var link="https://playlist.example/one.m3u"
+        var rejects=true
+        val requests=mutableListOf<String>()
+        val fixture=ProviderRepository(vault()) { url ->
+            requests+=url
+            if(rejects)throw ProviderRepository.playlistHttpFailure(884,"/list.m3u")
+            "#EXTM3U\n#EXTINF:-1,Fixture\nhttps://playlist.example/live.ts\n"
+        }
+        val transport=PanelClient.Transport { fn,req ->
+            if(fn=="register_device_v2") JSONObject().put("status","registered")
+            else JSONObject().put("status","active").put("device_code",req.getString("p_device_code"))
+                .put("app_type","universe").put("playlists",JSONArray().put(JSONObject()
+                    .put("id","p1").put("type","m3u").put("name","Remote").put("url",link)))
+        }
+        val p=PanelIntegration(store,transport,fixture,direct,direct,{wall},{tick},{_,_->},{})
+        fun advance(){wall+=5_000;tick+=5_000;p.open(5_000)}
+        p.open(5_000)
+        assertTrue(p.status.contains("884"))
+        assertNull(fixture.cached())
+        repeat(3){advance()}
+        assertEquals(listOf(link),requests)
+        // Clicking before the throttle window queues exactly one retry on a validated fresh poll.
+        p.retryFailedImport()
+        assertEquals(1,requests.size)
+        advance(); assertEquals(listOf(link,link),requests)
+        advance(); assertEquals(2,requests.size)
+        rejects=false; link="https://playlist.example/two.m3u"
+        advance(); assertEquals(3,requests.size)
+        assertEquals(link,requests.last())
+        assertEquals("Fixture",fixture.cached()!!.entries.single().name)
+        assertEquals("Active",p.status)
+    }
+
     @Test fun pendingShowsCodeOnlyAndNoProvider() {
         val p = integration(); p.open()
         assertTrue(p.code.matches(Regex("[A-F0-9]{12}")))

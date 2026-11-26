@@ -23,6 +23,36 @@ class ProviderUiNavigationTest {
  }
  private fun buttons(s:UniverseScreen):List<TextView>{val g=s.getChildAt(0) as ViewGroup;return (0 until g.childCount).map{g.getChildAt(it)}.filterIsInstance<TextView>().filter{it.isFocusable}}
  private fun episodes(n:Int)= (1..n).map{MediaEntry("$it","Episode $it","c","episode",season=it)}
+ @Test fun atlasSeriesCardOpensEpisodesRestoredFromM3u()=scenario{s,p->
+  val context=org.robolectric.RuntimeEnvironment.getApplication()
+  val vault=CredentialVault(context,{javax.crypto.spec.SecretKeySpec(ByteArray(16){5},"AES")},"atlas-series-test")
+  val fixture="""
+    #EXTM3U
+    #EXTINF:-1 group-title="Drama",North Sea S01E02
+    https://example.test/series/test/test/2.mp4
+    #EXTINF:-1 group-title="Drama",North Sea S01E01
+    https://example.test/series/test/test/1.mp4
+  """.trimIndent()
+  try {
+    ProviderRepository(vault){fixture}.connect(ProviderLogin("Mixed","",m3uUrl="https://example.test/list"))
+    val restored=ProviderRepository(vault){error("Opening M3U episodes must not call the network")}
+    val snapshot=restored.cached()!!
+    set(p,"manualRepository",restored);set(p,"snapshot",snapshot)
+    s.theme=Atlas.ID
+    s.catalogue(true)
+    val key=snapshot.entries.first { it.kind=="series" }.id
+    val stage=s.getChildAt(0) as ViewGroup
+    val card=stage.findViewWithTag<android.view.View>("atlas-entry-$key")
+    assertEquals("North Sea", card.contentDescription)
+    assertTrue(card.performClick())
+    @Suppress("UNCHECKED_CAST")
+    val worker=get(p,"worker") as java.util.concurrent.ExecutorService
+    worker.submit {}.get(10,java.util.concurrent.TimeUnit.SECONDS)
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    assertEquals("series-detail",s.page)
+    assertEquals(listOf("North Sea S01E01","North Sea S01E02"), buttons(s).map{it.text.toString()}.filter{it.startsWith("North Sea S")})
+  } finally { vault.clear() }
+ }
  @Test fun cachedRefreshCannotReplaceFullscreenPlayer()=scenario{s,p->
   s.home();val original=s.getChildAt(0)
   set(p,"episodeList",episodes(12));set(p,"full",true)

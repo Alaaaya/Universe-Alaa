@@ -14,7 +14,7 @@ internal class MediaOrder(private val prefs: SharedPreferences) {
         MessageDigest.getInstance("SHA-256").digest(JSONArray(scope).toString().toByteArray())
             .joinToString("") { byte -> val n=byte.toInt() and 255; "${hex[n ushr 4]}${hex[n and 15]}" }
     }
-    private fun saved(scope: List<String>): List<String> = runCatching {
+    fun saved(scope: List<String>): List<String> = runCatching {
         val array = JSONArray(prefs.getString(key(scope), "[]"))
         (0 until array.length()).map { array.getString(it) }.distinct()
     }.getOrDefault(emptyList())

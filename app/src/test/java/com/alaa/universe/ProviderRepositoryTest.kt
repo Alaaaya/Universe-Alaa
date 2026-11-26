@@ -10,6 +10,53 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class ProviderRepositoryTest {
+    @Test fun http884WithoutCredentialsStopsBeforeParsingAndKeepsSavedPlaylistWithoutLeakingDetails() {
+        val vault=fixtureVault().also { it.clear() }
+        val saved=ProviderLogin("Saved","",m3uUrl="https://example.test/saved.m3u")
+        ProviderRepository(vault){"#EXTM3U\n#EXTINF:-1,Saved channel\nhttps://example.test/live.ts\n"}.connect(saved)
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val worker=Thread {
+                server.accept().use { socket ->
+                    val reader=socket.getInputStream().bufferedReader()
+                    while (!reader.readLine().isNullOrEmpty()) Unit
+                    val body="#EXTM3U\n#EXTINF:-1,Rejected channel\nhttps://example.test/rejected.ts\n"
+                    socket.getOutputStream().write(("HTTP/1.1 884 Custom\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n"+body).toByteArray())
+                }
+                server.soTimeout=500
+                try { server.accept().close(); error("Unexpected retry") } catch (_:java.net.SocketTimeoutException) {}
+            }
+            val workerError=java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            worker.setUncaughtExceptionHandler { _, error -> workerError.set(error) }
+            worker.isDaemon=true;worker.start()
+            val repo=ProviderRepository(vault)
+            val link="http://127.0.0.1:${server.localPort}/get.php?token=fixture-secret"
+            val error=assertThrows(ProviderHttpFailure::class.java) {
+                repo.connect(ProviderLogin("Rejected","",m3uUrl=link,allowHttp=true))
+            }
+            assertEquals(884,error.status)
+            assertTrue(error.message.orEmpty().contains("before import"))
+            assertTrue(error.message.orEmpty().contains("Xtream"))
+            assertFalse(error.message.orEmpty().contains("fixture-secret"))
+            assertFalse(error.message.orEmpty().contains("127.0.0.1"))
+            assertEquals(saved,repo.login())
+            assertEquals(listOf("Saved channel"),repo.cached()!!.entries.map{it.name})
+            worker.join(4000)
+            assertFalse(worker.isAlive)
+            assertNull(workerError.get())
+        }
+    }
+    @Test fun xtreamPrefillPreservesHostPathAndTransportConsent() {
+        val input=ProviderLogin("Fixture","",m3uUrl="https://example.test:8443/iptv/get.php?username=demo+user&password=a%2Bb&output=ts")
+        val form=ProviderRepository.xtreamFormFromM3u(input)!!
+        assertEquals("https://example.test:8443/iptv",form.server)
+        assertEquals("demo user",form.username)
+        assertEquals("a+b",form.password)
+        assertEquals("",form.m3uUrl)
+        assertFalse(form.allowHttp)
+        assertNull(ProviderRepository.xtreamFormFromM3u(input.copy(m3uUrl=input.m3uUrl.replace("https:","http:"))))
+        assertNull(ProviderRepository.xtreamFormFromM3u(input.copy(m3uUrl=input.m3uUrl+"&password=duplicate")))
+        assertNull(ProviderRepository.xtreamFormFromM3u(input.copy(m3uUrl=input.m3uUrl.replace("get.php","other.php"))))
+    }
     @Test fun livePublicHttpsM3uStreamsAndPersistsWithoutCredentials() {
         val repo=ProviderRepository(fixtureVault())
         val result=repo.connect(ProviderLogin("Public live test","",m3uUrl="https://iptv-org.github.io/iptv/index.m3u"))
@@ -17,6 +64,146 @@ class ProviderRepositoryTest {
         assertTrue(result.entries.all { it.directUrl.startsWith("https://") })
         assertEquals(result.entries.size,repo.cached()!!.entries.size)
         java.io.File("build/test-artifacts/live-public-049.txt").apply{parentFile.mkdirs();writeText("Real HTTPS connect and encrypted cache roundtrip succeeded; supported HTTPS entries="+result.entries.size)}
+    }
+    @Test fun malformedEntryDoesNotRejectOrCorruptOtherChannelsAndPersists() {
+        val vault=fixtureVault().also { it.clear() }
+        val playlist="""#EXTM3U
+#EXTINF:-1 group-title="News",First
+http://example.test/first
+#EXTINF:-1 group-title="Broken"
+http://example.test/bad
+#EXTINF:-1 group-title="News",Last
+http://example.test/last
+""".trimIndent()
+        val login=ProviderLogin("Fixture","",m3uUrl="http://example.test/get.php?username=fake&password=fake&type=m3u_plus&output=ts",allowHttp=true)
+        val snapshot=ProviderRepository(vault){playlist}.connect(login)
+        assertEquals(listOf("First","Last"),snapshot.entries.map{it.name})
+        assertEquals(listOf("First","Last"),ProviderRepository(vault).cached()!!.entries.map{it.name})
+    }
+    @Test fun xtreamCancellationStopsBeforeFurtherRequests() {
+        val vault=fixtureVault().also { it.clear() }
+        var requests=0
+        lateinit var repo: ProviderRepository
+        repo=ProviderRepository(vault) {
+            requests++
+            if(requests == 1) {
+                repo.cancelConnect()
+                """{"user_info":{"auth":1,"status":"Active"}}"""
+            } else "[]"
+        }
+        try {
+            repo.connect(ProviderLogin("Fixture", "http://example.test", "fake", "fake", allowHttp=true))
+            fail("expected cancellation")
+        } catch (_: IllegalStateException) {}
+        assertEquals(1, requests)
+        assertNull(repo.login())
+        val deadline=ProviderRepository::class.java.getDeclaredField("operationDeadline").apply { isAccessible=true }.getLong(repo)
+        assertEquals(Long.MAX_VALUE,deadline)
+    }
+    @Test fun xtreamShowsMeaningfulProgressWhileLoadingCategories() {
+        val vault=fixtureVault().also { it.clear() }
+        val stages=mutableListOf<String>()
+        lateinit var repo: ProviderRepository
+        repo=ProviderRepository(vault) { url ->
+            stages += repo.progress
+            if(!url.contains("action=")) """{"user_info":{"auth":1,"status":"Active"}}"""
+            else "[]"
+        }
+        repo.connect(ProviderLogin("Fixture", "http://example.test", "fake", "fake", allowHttp=true))
+        assertTrue(stages.any { it.contains("categories", ignoreCase=true) })
+    }
+    @Test fun largeM3uOverHttpSupportsGzipAndIdentity() {
+        val data=buildString {
+            append("#EXTM3U\n")
+            repeat(100000) { i ->
+                append("#EXTINF:-1 tvg-id=\"id$i\" tvg-name=\"Channel $i\" tvg-logo=\"https://example.test/logo.png\" group-title=\"News, world\",Channel $i\nhttps://example.test/live/$i.ts?token=fixture\n")
+            }
+        }.toByteArray(Charsets.UTF_8)
+        val buffer=java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(buffer).use { it.write(data) }
+        val compressed=buffer.toByteArray()
+        val server=java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))
+        val requests=java.util.Collections.synchronizedList(mutableListOf<String>())
+        val worker=Thread {
+            repeat(2) {
+                server.accept().use { socket ->
+                    val reader=socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                    val first=reader.readLine()
+                    var encoding=""
+                    while(true) {
+                        val line=reader.readLine() ?: break
+                        if(line.isEmpty())break
+                        if(line.startsWith("Accept-Encoding:",true))encoding=line.substringAfter(':').trim()
+                    }
+                    requests.add(encoding)
+                    val gz=first.contains("/gzip ")
+                    val bytes=if(gz)compressed else data
+                    val headers="HTTP/1.1 200 OK\r\nContent-Length: ${bytes.size}\r\n" +
+                        (if(gz)"Content-Encoding: gzip\r\n" else "") + "Connection: close\r\n\r\n"
+                    socket.getOutputStream().apply { write(headers.toByteArray(Charsets.ISO_8859_1)); write(bytes); flush() }
+                }
+            }
+        }.apply { isDaemon=true; start() }
+        try {
+            for(mode in listOf("identity","gzip")) {
+                val vault=fixtureVault().also { it.clear() }
+                val start=System.nanoTime()
+                val url="http://127.0.0.1:${server.localPort}/$mode"
+                val repo=ProviderRepository(vault)
+                val result=repo.connect(ProviderLogin("Synthetic","",m3uUrl=url,allowHttp=true))
+                val end=System.nanoTime()
+                assertEquals(100000,result.entries.size)
+                assertEquals("News, world",result.categories[0].name)
+                assertEquals("Channel 99999",result.entries.last().name)
+                assertEquals(100000,ProviderRepository(vault).cached()!!.entries.size)
+                println("M3U_HTTP mode=$mode decodedBytes=${data.size} wireBytes=${if(mode=="gzip") compressed.size else data.size} connectMs=${(end-start)/1_000_000}")
+                vault.clear()
+            }
+            assertEquals(listOf("gzip","gzip"),requests)
+        } finally { server.close(); worker.join(5000) }
+    }
+    @Test fun benchmarkLargeM3uParseAndPersist() {
+        val vault=fixtureVault().also { it.clear() }
+        val text=buildString {
+            append("#EXTM3U\n")
+            repeat(100000) { i ->
+                append("#EXTINF:-1 tvg-id=\"id$i\" tvg-name=\"Channel $i\" tvg-logo=\"https://example.test/logo.png\" group-title=\"News, world\",Channel $i\nhttps://example.test/live/$i.ts?token=fixture\n")
+            }
+        }
+        val login=ProviderLogin("Synthetic","",m3uUrl="https://example.test/playlist")
+        val started=System.nanoTime()
+        val repo=ProviderRepository(vault) { text }
+        val result=repo.connect(login)
+        val connected=System.nanoTime()
+        assertEquals(100000,result.entries.size)
+        assertEquals(100000,ProviderRepository(vault).cached()!!.entries.size)
+        println("BENCH_M3U_BYTES=${text.toByteArray().size} CONNECT_MS=${(connected-started)/1_000_000} CONNECT_RESTORE_MS=${(System.nanoTime()-started)/1_000_000}")
+        vault.clear()
+    }
+    @Test fun hundredThousandMixedXtreamItemsLoadAndRestore() {
+        val vault=fixtureVault().also { it.clear() }
+        val n=100000
+        val perKind=listOf(33334,33333,33333)
+        val started=System.nanoTime()
+        val repo=ProviderRepository(vault) { url ->
+            val action=Regex("[?&]action=([^&]+)").find(url)?.groupValues?.get(1).orEmpty()
+            when(action) {
+                "" -> """{"user_info":{"auth":1,"status":"Active"}}"""
+                "get_live_categories", "get_vod_categories", "get_series_categories" -> """[{"category_id":"1","category_name":"Fixture"}]"""
+                "get_live_streams", "get_vod_streams", "get_series" -> {
+                    val i=if(action=="get_live_streams") 0 else if(action=="get_vod_streams") 1 else 2
+                    val key=if(i==2) "series_id" else "stream_id"
+                    (0 until perKind[i]).joinToString(prefix="[",postfix="]") { "{\"$key\":\"$it\",\"category_id\":\"1\",\"name\":\"Entry $it\"}" }
+                }
+                else -> error("unexpected synthetic action")
+            }
+        }
+        val snap=repo.connect(ProviderLogin("Fixture", "http://example.test", "fake", "fake", allowHttp=true))
+        assertEquals(n,snap.entries.size)
+        assertEquals(perKind,listOf("live","movie","series").map { kind -> snap.entries.count { it.kind==kind } })
+        assertEquals(n,ProviderRepository(vault).cached()!!.entries.size)
+        println("SYNTHETIC_100K_MIXED_XTREAM_CONNECT_RESTORE_MS="+(System.nanoTime()-started)/1_000_000)
+        vault.clear()
     }
     @Test fun mixedM3uSkipsUnsupportedInsteadOfRejectingWholeList() {
         val text="#EXTM3U\n#EXTINF:-1,HTTP\nhttp://example.test/live\n#EXTINF:-1,Bad\nudp://224.0.0.1:1234\n#EXTINF:-1,HTTPS\nhttps://example.test/live"
@@ -72,6 +259,50 @@ class ProviderRepositoryTest {
         rejects { ProviderRepository.parseM3u("#EXTM3U\n#EXTINF:-1,X\nfile:///secret", l) }
         rejects { ProviderRepository.parseM3u("<html>not a playlist</html>", l) }
         rejects { ProviderRepository.parseM3u("#EXTM3U", l) }
+    }
+
+    @Test fun m3uSeriesAppearInBrowseAndRestoreSortedPlayableEpisodesOffline() {
+        val vault = fixtureVault().also { it.clear() }
+        val login = ProviderLogin("Mixed fixture", "", m3uUrl = "https://example.test/list")
+        val second = "https://example.test/series/test/test/8.mkv?token=fixture%2Fonly"
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 group-title="News",Live News S01E02
+            https://example.test/live/test/test/3.ts
+            #EXTINF:-1 group-title="Films",Feature p2
+            https://example.test/movie/test/test/4.mp4
+            #EXTINF:-1 group-title="Films",Special S01E01
+            https://example.test/movie/test/test/5.mp4
+            #EXTINF:-1 group-title="Arabic, drama",رحلة S02E02
+            $second
+            #EXTINF:-1 group-title="Arabic, drama",رحلة S01E11
+            https://example.test/series/test/test/11.mkv
+            #EXTINF:-1 group-title="Arabic, drama",رحلة 1x02 – Arrival
+            https://example.test/delivery/video-2.mp4
+            #EXTINF:-1 group-title="French",رحلة S01E03
+            https://example.test/series/test/test/9.mkv
+            #EXTINF:-1 group-title="Specials",A provider-labelled episode
+            https://example.test/series/test/test/10
+        """.trimIndent()
+        var fetches = 0
+        try {
+            ProviderRepository(vault) { fetches++; playlist }.connect(login)
+            val restoredRepo = ProviderRepository(vault) { error("No network needed for M3U episodes") }
+            val restored = restoredRepo.cached()!!
+            val index = BrowseIndex(restored, { true })
+            assertEquals(1, index.count("live")); assertEquals(2, index.count("movie")); assertEquals(3, index.count("series"))
+            assertEquals(0, index.count("episode"))
+            assertTrue(index.all.none { it.kind == "episode" })
+            val series = index.select("series", "series:Arabic, drama", emptySet(), emptySet()).single()
+            assertEquals("رحلة", series.name)
+            val episodes = restoredRepo.episodes(series)
+            assertEquals(listOf(1 to 2, 1 to 11, 2 to 2), episodes.map { it.season to it.episodeNumber })
+            assertEquals(second, restoredRepo.streamUrl(episodes.last()))
+            assertEquals(episodes, restoredRepo.cachedEpisodes(series))
+            val typed = index.select("series", "series:Specials", emptySet(), emptySet()).single()
+            assertEquals(-1, restoredRepo.episodes(typed).single().season)
+            assertEquals(1, fetches)
+        } finally { vault.clear() }
     }
 
     private fun fixtureVault(): CredentialVault {

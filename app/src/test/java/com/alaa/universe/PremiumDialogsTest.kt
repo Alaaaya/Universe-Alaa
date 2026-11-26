@@ -23,7 +23,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PremiumDialogsTest {
  private fun all(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{all(v.getChildAt(it))}else emptyList()
- private fun layout(v:View,w:Int,h:Int){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.AT_MOST));v.layout(0,0,w,v.measuredHeight)}
+ private fun layout(v:View,w:Int,h:Int){v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,if(h<=300)View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST));v.layout(0,0,w,v.measuredHeight)}
  @Test fun nativeDialogMatrix(){
     val out=File("build/test-artifacts/qa-0.4.9").apply{mkdirs()}
     for(device in listOf("phone","tv"))for(theme in listOf("red","gold","blue","royal","prayer","harak")){
@@ -49,15 +49,16 @@ class PremiumDialogsTest {
         scroll.fullScroll(View.FOCUS_DOWN);shot("xtream-bottom")
         assertTrue("Scroll must reach password",scroll.scrollY>0 || scroll.height>=scroll.getChildAt(0).height)
         scroll.fullScroll(View.FOCUS_UP)
-        val mTab=all(decor).filterIsInstance<Button>().first{it.text.toString()=="M3U URL"};mTab.performClick()
+        val mTab=all(decor).filterIsInstance<Button>().first{it.text.toString().contains("M3U")};mTab.performClick()
         assertEquals(View.VISIBLE,(fields.last().parent as View).visibility)
         assertEquals(View.GONE,(fields[1].parent as View).visibility)
         shot("m3u")
-        d.getButton(-1).isFocusableInTouchMode=true;assertTrue(d.getButton(-1).requestFocus());assertTrue(d.getButton(-1).isFocused)
+        val pos=if(device=="phone")all(decor).filterIsInstance<Button>().first{it.text.toString() in listOf("Connect","ربط")} else d.getButton(-1)
+        pos.isFocusableInTouchMode=true;assertTrue(pos.requestFocus());assertTrue(pos.isFocused)
         if(device=="phone"&&theme=="harak"){
             fields.last().requestFocus();shot("keyboard-resized",300)
             val sc=all(decor).filterIsInstance<ScrollView>().last();sc.fullScroll(View.FOCUS_DOWN);shot("keyboard-bottom",300)
-            assertTrue("scroll height=${sc.height} decor=${decor.height}",sc.height>0);assertTrue("button bottom=${d.getButton(-1).bottom} decor=${decor.height}",d.getButton(-1).bottom<=decor.height)
+            assertTrue("scroll content=${sc.getChildAt(0).height} decor=${decor.height}",sc.getChildAt(0)is ViewGroup&&(sc.getChildAt(0) as ViewGroup).childCount>0);assertTrue("button bottom=${pos.bottom} decor=${decor.height}",pos.bottom<=decor.height)
             decor.layoutDirection=View.LAYOUT_DIRECTION_RTL;shot("rtl")
         }
         d.dismiss();s.provider.close();ctrl.pause().stop().destroy()

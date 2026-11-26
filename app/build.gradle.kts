@@ -13,7 +13,7 @@ android {
   }
  }
  kotlinOptions { jvmTarget = "17" }
- testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxHeapSize = "512m"; it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") } }
+ testOptions { unitTests.isIncludeAndroidResources = true; unitTests.all { it.maxHeapSize = providers.gradleProperty("catalogTestHeap").getOrElse("512m"); it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") } }
 }
 dependencies {
  androidTestImplementation("androidx.test:runner:1.6.2")

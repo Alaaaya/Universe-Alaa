@@ -9,7 +9,7 @@ public final class HttpsPanelTransport implements PanelClient.Transport {
     private static final String ORIGIN="https://jytjcdlmygwqizgydeyp.supabase.co/rest/v1/rpc/";
     private static final String ANON="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp5dGpjZGxteWd3cWl6Z3lkZXlwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwMzQzODUsImV4cCI6MjEwNjYxMDM4NX0.zcr_TaxhweaScYeHxuSNzwBtHj0cgkp9JSfbsmkIr4Y";
     @Override public JSONObject call(String function, JSONObject request) throws Exception {
-        if(!function.equals("register_device_v2")&&!function.equals("get_device_config_v2")) throw new IOException("Invalid operation");
+        if(!function.equals("register_device_v2")&&!function.equals("get_device_config_v2")&&!function.equals("recover_device_v1")&&!function.equals("bind_device_recovery_v1")) throw new IOException("Invalid operation");
         HttpsURLConnection c=(HttpsURLConnection)new URL(ORIGIN+function).openConnection();
         c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(15000);
         c.setRequestMethod("POST"); c.setRequestProperty("apikey",ANON); c.setRequestProperty("Content-Type","application/json");

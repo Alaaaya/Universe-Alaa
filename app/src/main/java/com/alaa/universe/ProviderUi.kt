@@ -16,7 +16,11 @@ class ProviderUi(private val screen:UniverseScreen) {
     private val context=screen.context
     private val manualRepository=ProviderRepository(context)
     private val panelRepository=ProviderRepository(CredentialVault.named(context,"panel-provider-v2"))
-    private var manualOverride=false
+    private var manualOverrideAt:Long?=null
+    private var manualConnecting=false
+    private var deferredPanelUpdate=false
+    private var shownRemoteAssignment=0L
+    private var panelProgressView:TextView?=null
     private var panelSelected=false
     val repository get()=if(panelSelected)panelRepository else manualRepository
     var snapshot:ProviderSnapshot?=null
@@ -307,16 +311,43 @@ class ProviderUi(private val screen:UniverseScreen) {
         com.alaa.universe.panel.HttpsPanelTransport(),panelRepository,
         java.util.concurrent.Executor { panelLoads.execute(it) },
         java.util.concurrent.Executor { main.post(it) },
-        changed={value,_->handlePanelChange(value)},stopped={if(panelSelected){generation++;detailGeneration++;playback.stop();snapshot=null
+        changed={value,message->handlePanelChange(value,message)},stopped={if(panelSelected){generation++;detailGeneration++;playback.stop();snapshot=null
             pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear()
             com.bumptech.glide.Glide.get(context).clearMemory()
-        }}
+        }},network=panelNetwork
     ) }
-    private fun handlePanelChange(value:ProviderSnapshot?){
-            if(manualOverride)return
+    private fun updatePanelProgress(message:String?) {
+        if(message==null || !foreground || closed) {
+            panelProgressView?.let{screen.removeView(it)}
+            panelProgressView=null
+            return
+        }
+        val view=panelProgressView ?: PremiumDialogs.text(context,message,14f).apply {
+            setPadding(18,9,18,9);isFocusable=false;isClickable=false
+            background=PremiumDialogs.surface(context,0xff111629.toInt(),0xff6c5833.toInt())
+            panelProgressView=this
+        }
+        if(view.text.toString()!=message)view.text=message
+        if(view.parent==null)screen.addView(view,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END).apply {
+            val gap=PremiumDialogs.dp(context,16);bottomMargin=gap;marginEnd=gap
+        })
+    }
+    private fun handlePanelChange(value:ProviderSnapshot?,message:String){
+            if(closed)return
+            val assignment=panel.remoteAssignment
+            val remoteUpdate=panel.ownsProvider && assignment!=shownRemoteAssignment
+            if(manualOverrideAt!=null && (!remoteUpdate || manualOverrideAt==assignment))return
+            if(manualConnecting){deferredPanelUpdate=true;return}
+            if(remoteUpdate){
+                manualOverrideAt=null
+                shownRemoteAssignment=assignment
+                connectDialog?.dismiss()
+            }
             run{
                 val selectedNow=panel.ownsProvider
                 if(selectedNow || panelSelected){
+                    val openChannels=selectedNow && value!=null && (connectDialog?.isShowing==true || !panelSelected || snapshot==null)
+                    if(selectedNow && value!=null && value===snapshot && !openChannels)return
                     moving=null;clearMoveInput();full=false;playback.stop()
                     generation++;detailGeneration++;busy=false
                     panelSelected=selectedNow
@@ -327,7 +358,20 @@ class ProviderUi(private val screen:UniverseScreen) {
                     }
                     imageHttpAllowed=runCatching{repository.login()?.allowHttp==true}.getOrDefault(false)
                     episodeList=emptyList();selected=null;currentList=emptyList()
-                    if(!closed)screen.home()
+                    if(!closed){
+                        if(openChannels){
+                            connectDialog?.dismiss()
+                            screen.home()
+                            screen.categories()
+                            // Phone zero-tap activation lands on the channel list itself (no autoplay).
+                            if(PhoneInput.enabled(context))screen.live()
+                        }else screen.home()
+                    }
+                    if(selectedNow && panel.isLoading())updatePanelProgress(message)
+                    else {
+                        updatePanelProgress(null)
+                        if(foreground && selectedNow && message.startsWith("Active · "))toast(message.removePrefix("Active · "))
+                    }
                 }
             }
     }
@@ -335,15 +379,16 @@ class ProviderUi(private val screen:UniverseScreen) {
     private val panelTick=object:Runnable {
         override fun run(){
             if(closed||!foreground||testMode)return
-            panel.tick()
+            if(panel.tick() && panelSelected && panel.isLoading())updatePanelProgress(panel.status)
+            else updatePanelProgress(null)
             main.postDelayed(this,1000)
         }
     }
     private val panelPoll=object:Runnable {
         override fun run(){
             if(closed||!foreground||testMode)return
-            panelNetwork.execute{panel.open()}
-            main.postDelayed(this,60000)
+            panel.open(5_000)
+            main.postDelayed(this,5_000)
         }
     }
     fun panelSummary():String = if(testMode)"Device code unavailable" else
@@ -369,14 +414,15 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(testMode||busy||closed)return
         if(panelSelected){
             // Refresh secure policy before starting provider work, never bypass panel hides.
-            panelNetwork.execute{panel.open()}
-            // Initial panel loading owns its own worker and has not committed a login yet.
-            // Do not turn "Refresh" into an unrelated manual-provider/no-login failure.
-            if(panelRepository.login()==null)return
+            if(panelRepository.login()==null){
+                if(notify)panel.retryFailedImport() else panel.open(5_000)
+                return
+            }
+            panel.open(5_000)
         }
         val target=repository
         if(target.login()==null) {
-            panelNetwork.execute{panel.open()}
+            panel.open(5_000)
             return
         }
         busy=true
@@ -387,67 +433,95 @@ class ProviderUi(private val screen:UniverseScreen) {
                 busy=false
                 if(!closed&&token==generation){
                     result.onSuccess{snapshot=it;if(screen.page=="home")screen.home();if(notify)toast("Playlist updated")}
-                    result.onFailure{if(notify)toast("Refresh failed. Saved playlist remains available.")}
+                    result.onFailure { error ->
+                        if(notify) toast(if(error is ProviderFailure) error.message.orEmpty() else "Refresh failed. Saved playlist remains available.")
+                    }
                 }
             }
         }
     }
     private fun toast(value:String){PremiumDialogs.toast(context,value,true)}
+    private var playlistDialog:AlertDialog?=null // Compatibility for remote-import integration checks.
+    private var connectDialog:AlertDialog?=null
     fun loginDialog(){
+        connectDialog?.takeIf{it.isShowing}?.let{return}
         if(busy){toast("Playlist is updating");return}
+        val phone=PhoneInput.enabled(context)
+        val ar=atlas||(phone&&(screen.arabic||harak))
+        fun L(en:String,arb:String)=if(ar)arb else en
         val root=LinearLayout(context).apply{
             orientation=LinearLayout.VERTICAL
             if(atlas)layoutDirection=View.LAYOUT_DIRECTION_LTR
             setPadding(PremiumDialogs.dp(context,24),PremiumDialogs.dp(context,6),PremiumDialogs.dp(context,24),PremiumDialogs.dp(context,8))
-            if(atlas)background=PremiumDialogs.surface(context,0xff111629.toInt(),0xff6c5833.toInt())
+            if(atlas&&!phone)background=PremiumDialogs.surface(context,0xff111629.toInt(),0xff6c5833.toInt())
         }
         val device=LinearLayout(context).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(12,8,12,8)
+            if(phone)setPadding(PremiumDialogs.dp(context,10),PremiumDialogs.dp(context,3),PremiumDialogs.dp(context,6),PremiumDialogs.dp(context,3)) else setPadding(12,8,12,8)
             background=PremiumDialogs.surface(context,if(atlas)0xff171d34.toInt() else 0xff1a2433.toInt(),if(atlas)0xff68552f.toInt() else 0x334f6077)
         }
-        device.addView(PremiumDialogs.text(context,panelSummary(),13f),LinearLayout.LayoutParams(0,-2,1f))
-        device.addView(PremiumDialogs.button(context,"Copy"){(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Device code",if(testMode)"" else panel.code));toast("Device code copied")})
+        fun summary():String {
+            if(!ar||testMode)return if(phone)panelSummary().replace("\n","  ·  ") else panelSummary()
+            val state=when(panel.status){"Waiting for activation"->"بانتظار التفعيل";"Connecting playlist"->"جاري تحميل القائمة";"Active"->"مفعّل";"Subscription expired"->"انتهى الاشتراك";"Subscription unavailable"->"الاشتراك غير متاح";else->"جاري التحديث"}
+            return "رمز الجهاز  "+panel.code.ifBlank{"…"}+"  ·  "+state
+        }
+        val deviceStatus=PremiumDialogs.text(context,summary(),if(phone)12f else 13f).apply{if(phone){setPadding(0,0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}}
+        device.addView(deviceStatus,LinearLayout.LayoutParams(0,-2,1f))
+        val copyBtn=PremiumDialogs.button(context,L("Copy","نسخ")){(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Device code",if(testMode)"" else panel.code));toast(L("Device code copied","تم نسخ رمز الجهاز"))}
+        if(phone){copyBtn.minimumHeight=0;copyBtn.minHeight=0;copyBtn.textSize=12f;copyBtn.setPadding(PremiumDialogs.dp(context,12),0,PremiumDialogs.dp(context,12),0);device.addView(copyBtn,LinearLayout.LayoutParams(-2,PremiumDialogs.dp(context,32)))}else device.addView(copyBtn)
         root.addView(device)
-        root.addView(PremiumDialogs.text(context,if(atlas)"مصدر القنوات" else "Playlist source",14f).apply{
+        root.addView(PremiumDialogs.text(context,L("Playlist source","مصدر القنوات"),14f).apply{
             if(atlas){setTextColor(0xffe9bd70.toInt());setTypeface(android.graphics.Typeface.DEFAULT_BOLD);gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         })
         val tabs=LinearLayout(context).apply{
             orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-            setPadding(PremiumDialogs.dp(context,8),PremiumDialogs.dp(context,8),PremiumDialogs.dp(context,8),PremiumDialogs.dp(context,8))
+            setPadding(PremiumDialogs.dp(context,8),PremiumDialogs.dp(context,if(phone)3 else 8),PremiumDialogs.dp(context,8),PremiumDialogs.dp(context,if(phone)3 else 8))
             background=PremiumDialogs.surface(context,if(atlas)0xff0c1020.toInt() else 0xff151e2d.toInt(),if(atlas)0xff56482d.toInt() else 0x334f6077)
         }
-        root.addView(tabs,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,76)).apply{bottomMargin=PremiumDialogs.dp(context,12)})
+        root.addView(tabs,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,if(phone)38 else 76)).apply{bottomMargin=PremiumDialogs.dp(context,if(phone)6 else 12)})
         val xtream=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
         val m3uGroup=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE}
         fun field(parent:LinearLayout,label:String,hint:String,password:Boolean=false):EditText {
-            parent.addView(PremiumDialogs.text(context,label,13f).apply{if(atlas){gravity=Gravity.LEFT;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}})
+            if(!phone)parent.addView(PremiumDialogs.text(context,label,13f).apply{if(atlas){gravity=Gravity.LEFT;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}})
             return EditText(context).apply{
-                this.hint=hint;setSingleLine(true);textSize=16f;setTextColor(Color.WHITE);setHintTextColor(0xffadbcd1.toInt())
+                this.hint=if(phone&&!hint.contains("playlist.m3u"))label else hint;contentDescription=label;setSingleLine(true);textSize=if(phone)14f else 16f;setTextColor(Color.WHITE);setHintTextColor(0xffadbcd1.toInt())
                 inputType=if(password)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 typeface=android.graphics.Typeface.create("sans-serif",0);textDirection=if(atlas&&parent===root)View.TEXT_DIRECTION_FIRST_STRONG else View.TEXT_DIRECTION_LTR
                 if(atlas)gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
                 val icon=context.getDrawable(if(password)android.R.drawable.ic_lock_lock else android.R.drawable.ic_menu_edit)?.mutate()?.apply{setTint(PremiumDialogs.accent(context));setBounds(0,0,PremiumDialogs.dp(context,18),PremiumDialogs.dp(context,18))}
-                setCompoundDrawablesRelative(icon,null,null,null);compoundDrawablePadding=PremiumDialogs.dp(context,12)
+                setCompoundDrawablesRelative(icon,null,null,null);compoundDrawablePadding=PremiumDialogs.dp(context,if(phone)8 else 12)
                 background=if(atlas)PremiumDialogs.surface(context,0xff11182a.toInt(),0xff514a3e.toInt()) else PremiumDialogs.focus(context)
-                setPadding(16,8,16,8);minimumHeight=PremiumDialogs.dp(context,48)
+                setPadding(16,if(phone)4 else 8,16,if(phone)4 else 8);minimumHeight=PremiumDialogs.dp(context,if(phone)38 else 48)
                 importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-                parent.addView(this,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,48)))
+                parent.addView(this,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,if(phone)38 else 48)).apply{if(phone)bottomMargin=PremiumDialogs.dp(context,6)})
             }
         }
-        val name=field(root,"Playlist name","My playlist")
-        root.addView(xtream);root.addView(m3uGroup)
-        val server=field(xtream,"Server address","https://provider.example")
-        val username=field(xtream,"Username","Your username")
-        val password=field(xtream,"Password","Your password",true)
-        val m3u=field(m3uGroup,"M3U playlist URL","https://provider.example/playlist.m3u")
-        val saved=if(!testMode && panel.ownsProvider)panel.configuredLogin else repository.login()
+        val gridL=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL};val gridR=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+        if(phone){
+            val rowA=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_LTR}
+            rowA.addView(gridL,LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=PremiumDialogs.dp(context,8)});rowA.addView(gridR,LinearLayout.LayoutParams(0,-2,1f))
+            root.addView(rowA);root.addView(xtream);root.addView(m3uGroup)
+        }
+        val name=field(if(phone)gridL else root,L("Playlist name","اسم القائمة"),"My playlist")
+        if(!phone){root.addView(xtream);root.addView(m3uGroup)}
+        val server=field(if(phone)gridR else xtream,L("Server address","عنوان الخادم"),"https://provider.example")
+        val credParent:LinearLayout;val credParent2:LinearLayout
+        if(phone){
+            val row=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_LTR}
+            credParent=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL};credParent2=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+            row.addView(credParent,LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=PremiumDialogs.dp(context,8)});row.addView(credParent2,LinearLayout.LayoutParams(0,-2,1f))
+            xtream.addView(row)
+        }else{credParent=xtream;credParent2=xtream}
+        val username=field(credParent,L("Username","اسم المستخدم"),"Your username")
+        val password=field(credParent2,L("Password","كلمة المرور"),"Your password",true)
+        val m3u=field(m3uGroup,L("M3U playlist URL","رابط قائمة M3U"),"https://provider.example/playlist.m3u")
+        val saved=manualRepository.login() // Remote credentials never prefill the manual form.
         saved?.let{name.setText(it.name);server.setText(it.server);username.setText(it.username);password.setText(it.password);m3u.setText(it.m3uUrl)}
-        var useM3u=false
+        var useM3u=false;var serverRef:EditText?=server
         lateinit var xTab:Button;lateinit var mTab:Button
-        fun select(m:Boolean){useM3u=m;xtream.visibility=if(m)View.GONE else View.VISIBLE;m3uGroup.visibility=if(m)View.VISIBLE else View.GONE
+        fun select(m:Boolean){useM3u=m;xtream.visibility=if(m)View.GONE else View.VISIBLE;if(phone){gridR.visibility=if(m)View.GONE else View.VISIBLE;(gridL.layoutParams as LinearLayout.LayoutParams).apply{width=if(m)-1 else 0;weight=if(m)0f else 1f;marginEnd=if(m)0 else PremiumDialogs.dp(context,8)};gridL.requestLayout()};m3uGroup.visibility=if(m)View.VISIBLE else View.GONE
             xTab.text=(if(!m)"✓  " else "")+"Xtream"
-            mTab.text=(if(m)"✓  " else "")+"M3U URL"
+            mTab.text=(if(m)"✓  " else "")+L("M3U URL","رابط M3U")
             xTab.isSelected=!m;mTab.isSelected=m
             if(atlas){
                 xTab.setTextColor(if(m)0xffe5e9f4.toInt() else 0xff111629.toInt())
@@ -460,24 +534,88 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         }
         xTab=PremiumDialogs.button(context,"Xtream",true){select(false)}
-        mTab=PremiumDialogs.button(context,"M3U URL"){select(true)}
-        tabs.addView(xTab,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,56),1f).apply{marginEnd=8})
-        tabs.addView(mTab,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,56),1f))
+        mTab=PremiumDialogs.button(context,L("M3U URL","رابط M3U")){select(true)}
+        tabs.addView(xTab,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,if(phone)32 else 56),1f).apply{marginEnd=8})
+        tabs.addView(mTab,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,if(phone)32 else 56),1f))
+        if(phone){listOf(xTab,mTab).forEach{it.minimumHeight=0;it.minHeight=0;it.textSize=13f;it.setPadding(PremiumDialogs.dp(context,8),0,PremiumDialogs.dp(context,8),0)}}
         select(saved?.m3uUrl?.isNotBlank()==true)
-        val http=CheckBox(context).apply{isChecked=saved?.allowHttp==true;text="Allow insecure HTTP (credentials may be exposed)";textSize=12f;buttonTintList=android.content.res.ColorStateList.valueOf(PremiumDialogs.accent(context));root.addView(this)}
-        val help=PremiumDialogs.text(context,if(atlas)"استخدم HTTPS إذا كان متاحاً. تُحفظ بيانات الدخول مشفّرة على هذا الجهاز." else "Use HTTPS where supported. Credentials stay encrypted on this device.",12f);root.addView(help)
-        root.addView(PremiumDialogs.button(context,if(atlas)"إزالة القائمة المحفوظة" else "Remove saved playlist",danger=true){confirmRemove()},LinearLayout.LayoutParams(-2,PremiumDialogs.dp(context,48)))
-        val scroll=ScrollView(context).apply{isFillViewport=false;addView(root)}
-        val dialog=PremiumDialogs.builder(context).setTitle(if(atlas)"ربط قائمة القنوات" else "Connect playlist").setView(scroll).setNegativeButton(if(atlas)"إلغاء" else "Cancel",null)
-            .setPositiveButton(if(atlas)"ربط" else "Connect",null).create()
+        val http=CheckBox(context).apply{isChecked=saved?.allowHttp==true;text=L("Allow insecure HTTP (credentials may be exposed)","السماح باتصال HTTP غير الآمن (قد يكشف بيانات الدخول)");textSize=12f;buttonTintList=android.content.res.ColorStateList.valueOf(PremiumDialogs.accent(context));root.addView(this)}
+        val help=PremiumDialogs.text(context,if(ar)"استخدم HTTPS إذا كان متاحاً. تُحفظ بيانات الدخول مشفّرة على هذا الجهاز." else "Use HTTPS where supported. Credentials stay encrypted on this device.",12f);if(phone){help.includeFontPadding=true;help.setPadding(0,PremiumDialogs.dp(context,3),0,PremiumDialogs.dp(context,5))};if(!phone)root.addView(help)
+        if(saved!=null&&!phone)root.addView(PremiumDialogs.button(context,if(ar)"إزالة القائمة المحفوظة" else "Remove saved playlist",danger=true){confirmRemove()},LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,if(phone)40 else 48)))
+        val scroll=ScrollView(context).apply{isFillViewport=false}
+        var phonePos:Button?=null;var phoneNeg:Button?=null
+        var fit:()->Unit={}
+        val dialog:AlertDialog
+        if(phone){
+            // Compact centered card: fixed header + bounded scrolling form + fixed footer.
+            val hdr=listOf(root.getChildAt(0),root.getChildAt(2));hdr.forEach{root.removeView(it)};root.removeViewAt(0)
+            val pad=PremiumDialogs.dp(context,14)
+            val card=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_LTR;setPadding(pad,pad-4,pad,pad-2)}
+            val titleView=PremiumDialogs.text(context,L("Connect playlist","ربط قائمة القنوات"),17f).apply{setTypeface(typeface,android.graphics.Typeface.BOLD);setTextColor(accent);gravity=Gravity.CENTER;setPadding(0,0,0,PremiumDialogs.dp(context,6));includeFontPadding=false}
+            val titleRow=android.widget.FrameLayout(context)
+            titleRow.addView(titleView,android.widget.FrameLayout.LayoutParams(-1,-2))
+            if(saved!=null){
+                val more=TextView(context).apply{text="⋮";textSize=20f;setTextColor(accent);gravity=Gravity.CENTER;contentDescription=L("More options","خيارات إضافية");setOnClickListener{v->android.widget.PopupMenu(context,v).apply{menu.add(L("Remove saved playlist","إزالة القائمة المحفوظة"));setOnMenuItemClickListener{confirmRemove();true}}.show()}}
+                titleRow.addView(more,android.widget.FrameLayout.LayoutParams(PremiumDialogs.dp(context,40),PremiumDialogs.dp(context,32),Gravity.END or Gravity.CENTER_VERTICAL))
+            }
+            card.addView(titleRow)
+            hdr.forEach{card.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=PremiumDialogs.dp(context,6)})}
+            root.setPadding(0,PremiumDialogs.dp(context,4),0,0)
+            scroll.addView(root)
+            card.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+            val footer=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,PremiumDialogs.dp(context,8),0,0)}
+            phoneNeg=PremiumDialogs.button(context,L("Cancel","إلغاء")){}.apply{minimumHeight=0;minHeight=0}
+            phonePos=PremiumDialogs.button(context,L("Connect","ربط"),true){}.apply{minimumHeight=0;minHeight=0}
+            footer.addView(phoneNeg,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,38),1f).apply{marginEnd=PremiumDialogs.dp(context,8)})
+            footer.addView(phonePos,LinearLayout.LayoutParams(0,PremiumDialogs.dp(context,38),1f))
+            card.addView(footer,LinearLayout.LayoutParams(-1,-2))
+            dialog=PremiumDialogs.builder(context).setView(card).create()
+            fit={
+                val m=context.resources.displayMetrics
+                val avail=m.heightPixels-PremiumDialogs.dp(context,40)
+                val chrome=card.height-scroll.height
+                dialog.window?.setLayout(minOf(PremiumDialogs.dp(context,440),(m.widthPixels*.92f).toInt()),minOf(avail,chrome+run{root.measure(View.MeasureSpec.makeMeasureSpec(minOf(PremiumDialogs.dp(context,440),(m.widthPixels*.92f).toInt())-2*PremiumDialogs.dp(context,14),View.MeasureSpec.EXACTLY),0);root.measuredHeight}+PremiumDialogs.dp(context,10)))
+            }
+        }else{
+            scroll.addView(root)
+            dialog=PremiumDialogs.builder(context).setTitle(L("Connect playlist","ربط قائمة القنوات")).setView(scroll).setNegativeButton(L("Cancel","إلغاء"),null)
+                .setPositiveButton(L("Connect","ربط"),null).create()
+        }
+        fun pos():Button?=if(phone)phonePos else dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        fun neg():Button?=if(phone)phoneNeg else dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        connectDialog=dialog
+        playlistDialog=dialog
         var connecting=false
-        dialog.setOnShowListener{PremiumDialogs.style(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+        val activationTick=object:Runnable {
+            override fun run(){
+                if(!dialog.isShowing||closed||(!foreground&&!testMode))return
+                if(!connecting)deviceStatus.text=summary()
+                if(!testMode)panel.open(5_000)
+                main.postDelayed(this,5000)
+            }
+        }
+        fun finishManualAttempt(){
+            connecting=false;busy=false;manualConnecting=false
+            if(deferredPanelUpdate && !closed && !testMode){
+                deferredPanelUpdate=false
+                handlePanelChange(panelRepository.cached(),panel.status)
+            }
+        }
+        dialog.setOnDismissListener{
+            main.removeCallbacks(activationTick)
+            if(connectDialog===dialog)connectDialog=null
+            if(playlistDialog===dialog)playlistDialog=null
+            if(connecting){manualRepository.cancelConnect();generation++;finishManualAttempt()}
+        }
+        dialog.setOnShowListener{PremiumDialogs.style(dialog);pos()!!.setOnClickListener{
             if(connecting)return@setOnClickListener
             connecting=true
             val login=ProviderLogin(name.text.toString().trim().ifBlank{runCatching{java.net.URI(if(useM3u)m3u.text.toString().trim() else server.text.toString().trim()).host}.getOrNull()?:"Playlist"},if(useM3u)"" else server.text.toString().trim(),if(useM3u)"" else username.text.toString().trim(),if(useM3u)"" else password.text.toString(),if(useM3u)m3u.text.toString().trim() else "",http.isChecked)
-            manualOverride=true
+            manualOverrideAt=if(testMode)0L else panel.remoteAssignment
+            manualConnecting=true
+            updatePanelProgress(null)
             if(panelSelected){playback.stop();panelSelected=false;generation++;detailGeneration++;snapshot=null}
-            busy=true;help.text="Connecting…";dialog.getButton(-1).isEnabled=false
+            busy=true;help.text="Connecting…";pos()!!.isEnabled=false
             val target=repository
             val started=android.os.SystemClock.elapsedRealtime()
             val progressTick=object:Runnable {
@@ -485,7 +623,8 @@ class ProviderUi(private val screen:UniverseScreen) {
                     if(!connecting || !dialog.isShowing)return
                     val seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000
                     help.text=target.progress+" · "+seconds+"s"
-                    if(seconds>=95){target.cancelConnect();generation++;connecting=false;busy=false;help.text="Connection timed out. Please retry.";dialog.getButton(-1).isEnabled=true;return}
+                    if(phone)deviceStatus.text=help.text
+                    if(seconds >= if(login.m3uUrl.isNotBlank()) 605 else 95){target.cancelConnect();generation++;finishManualAttempt();help.text="Connection timed out. Please retry.";if(phone)deviceStatus.text=help.text;pos()!!.isEnabled=true;return}
                     main.postDelayed(this,500)
                 }
             }
@@ -494,20 +633,21 @@ class ProviderUi(private val screen:UniverseScreen) {
             Thread({
                 val result=runCatching{target.connect(login)}
                 main.post{
-                    connecting=false;busy=false
-                    if(!closed&&generation==token){
+                    if(!closed&&generation==token&&connecting){
                         result.onSuccess{
+                            finishManualAttempt()
                             snapshot=it;imageHttpAllowed=login.allowHttp;recents.clear();saveState()
                             password.text.clear();m3u.text.clear();dialog.dismiss();screen.home()
                         }
-                        result.onFailure{help.text=it.message ?: "Connection failed.";dialog.getButton(-1).isEnabled=true}
+                        result.onFailure{help.text=it.message ?: "Connection failed.";if(phone)deviceStatus.text=help.text;pos()!!.isEnabled=true;finishManualAttempt()}
                     }
                 }
             },"playlist-connect").start()
         }}
-        dialog.setOnCancelListener{repository.cancelConnect();busy=false;generation++}
+        fun cancelManualAttempt(){if(connecting){manualRepository.cancelConnect();generation++;finishManualAttempt()}}
+        dialog.setOnCancelListener{cancelManualAttempt()}
         dialog.show()
-        if(atlas)dialog.window?.let{window->
+        if(atlas&&!phone)dialog.window?.let{window->
             val metrics=context.resources.displayMetrics
             val width=minOf(PremiumDialogs.dp(context,1360),(metrics.widthPixels*.94f).toInt())
             window.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT)
@@ -519,14 +659,23 @@ class ProviderUi(private val screen:UniverseScreen) {
                 setTextColor(0xffe9bd70.toInt());background=PremiumDialogs.surface(context,0xff1b2541.toInt(),0xff6c5833.toInt())
             }
         }
-        dialog.getButton(-2)?.setOnClickListener{repository.cancelConnect();busy=false;generation++;dialog.dismiss()}
+        if(phone)dialog.window?.let{window->
+            val metrics=context.resources.displayMetrics
+            window.setLayout(minOf(PremiumDialogs.dp(context,440),(metrics.widthPixels*.92f).toInt()),metrics.heightPixels-PremiumDialogs.dp(context,40))
+            window.decorView.layoutDirection=View.LAYOUT_DIRECTION_LTR
+            window.decorView.post{fit()}
+            root.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->window.decorView.post{fit()}}
+        }
+        main.post(activationTick)
+        neg()?.setOnClickListener{cancelManualAttempt();dialog.dismiss()}
         if(atlas)dialog.window?.decorView?.layoutDirection=View.LAYOUT_DIRECTION_LTR
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
     private fun confirmRemove(){
-        PremiumDialogs.builder(context).setTitle("Remove this playlist?")
-            .setMessage("This deletes saved credentials and private cached lists from this device. You will need to enter the login again.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->
+        val ar=screen.arabic||(PhoneInput.enabled(context)&&harak);fun L(en:String,arb:String)=if(ar)arb else en
+        PremiumDialogs.builder(context).setTitle(L("Remove this playlist?","إزالة هذه القائمة؟"))
+            .setMessage(L("This deletes saved credentials and private cached lists from this device. You will need to enter the login again.","سيتم حذف بيانات الدخول المحفوظة والقوائم المخزنة من هذا الجهاز. ستحتاج إلى إدخال بيانات الدخول من جديد."))
+            .setNegativeButton(L("Cancel","إلغاء"),null).setPositiveButton(L("Remove","إزالة")){_,_->
                 generation++;playback.stop();snapshot=null;favorites.clear();recents.clear();saveState()
                 worker.execute{repository.clear()}
                 screen.home()
@@ -665,9 +814,10 @@ class ProviderUi(private val screen:UniverseScreen) {
         val serial=indexSerial
         val work={
             val values=index.select(key.kind,key.category,fav,recent)
-            val available=values.map{it.id}
-            if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
+            if(BrowseIndex.isPacked(values))BrowseIndex.orderedPacked(values,key.draft?:mediaOrder.saved(scope))
+            else if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
             else {
+                val available=values.map{it.id}
                 val ids=key.draft?.let{MediaOrder.merge(it,available)}?:mediaOrder.ids(scope,available)
                 BrowseIndex.ordered(values,ids)
             }
@@ -1054,7 +1204,9 @@ class ProviderUi(private val screen:UniverseScreen) {
             val load=runCatching{selectedRepository.prepareEpisodes(e)}.getOrNull()?:return
             worker.execute{
                 if(closed || detailToken!=detailGeneration)return@execute
-                val cached=runCatching{selectedRepository.cachedEpisodes(e)}.getOrDefault(emptyList())
+                val cached=runCatching{
+                    if (selectedRepository.login()?.m3uUrl?.isNotBlank() == true) emptyList() else selectedRepository.cachedEpisodes(e)
+                }.getOrDefault(emptyList())
                 if(cached.isNotEmpty())main.post{if(!closed&&detailToken==detailGeneration&&selected?.id==id&&screen.page=="series-detail"){episodeList=cached;if(!full)renderEpisodes()}}
                 val result=runCatching{load()}
                 main.post{if(!closed&&detailToken==detailGeneration&&selected?.id==id&&screen.page=="series-detail"){
@@ -1098,7 +1250,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val episodePage=if(harak)6 else 10
         seasonOffset=seasonOffset.coerceIn(0,maxOf(0,seasons.size-seasonPage))
         val rows=seasons.drop(seasonOffset).take(seasonPage).mapIndexed{i,n->
-            button(if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
+            button(if(n<0) { if(harak||atlas)"بلا موسم محدّد" else "Unspecified season" } else if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
                 v.setOnKeyListener{_,key,event->if(event.action!=0)false
                 else if(key==(if(harak)22 else 20)&&i==seasonPage-1&&seasonOffset+seasonPage<seasons.size){seasonOffset++;nextSeasonFocus=seasonPage-1;renderEpisodes();true}
                 else if(key==(if(harak)21 else 19)&&i==0&&seasonOffset>0){seasonOffset--;nextSeasonFocus=0;renderEpisodes();true}else false}
@@ -1329,6 +1481,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         endedPlaybackKey=""
         playback.play(entry,resumePositionMs)
     }
-    fun stop(){moving=null;clearMoveInput();foreground=false;main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);detailGeneration++;playback.stop();if(full){full=false;screen.home()}}
-    fun close(){moving=null;clearMoveInput();closed=true;if(!testMode)panel.close();panelNetwork.shutdownNow();panelLoads.shutdownNow();main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);generation++;playback.stop();pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear();worker.shutdownNow()}
+    fun stop(){moving=null;clearMoveInput();foreground=false;updatePanelProgress(null);main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);detailGeneration++;playback.stop();if(full){full=false;screen.home()}}
+    fun close(){moving=null;clearMoveInput();closed=true;connectDialog?.dismiss();updatePanelProgress(null);if(!testMode)panel.close();panelNetwork.shutdownNow();panelLoads.shutdownNow();main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);generation++;playback.stop();pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear();worker.shutdownNow()}
 }

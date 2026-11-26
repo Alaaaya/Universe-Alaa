@@ -63,7 +63,7 @@ class AtlasThemeTest {
         val all=views(decor)
         assertTrue(all.filterIsInstance<TextView>().any{it.text.toString()=="ربط قائمة القنوات"})
         val xtream=all.filterIsInstance<android.widget.Button>().first{it.text.toString().contains("Xtream")}
-        val m3u=all.filterIsInstance<android.widget.Button>().first{it.text.toString().contains("M3U URL")}
+        val m3u=all.filterIsInstance<android.widget.Button>().first{it.text.toString().contains("M3U")}
         val width=minOf(PremiumDialogs.dp(a,1360),(a.resources.displayMetrics.widthPixels*.94f).toInt())
         decor.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(a.resources.displayMetrics.heightPixels,View.MeasureSpec.AT_MOST))
         decor.layout(0,0,width,decor.measuredHeight)

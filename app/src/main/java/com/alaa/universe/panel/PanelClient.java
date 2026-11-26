@@ -5,7 +5,7 @@ import java.security.SecureRandom;
 
 /** Blocking client: call off the UI thread. A single instance must own a store. */
 public final class PanelClient {
-    public interface Store { String read() throws Exception; void write(String value) throws Exception; }
+    public interface Store { String read() throws Exception; void write(String value) throws Exception; default StablePanelIdentity stableIdentity() throws Exception { return null; } }
     public interface Transport { JSONObject call(String function, JSONObject request) throws Exception; }
     public interface Clock { long now(); }
     public interface Listener {
@@ -30,7 +30,8 @@ public final class PanelClient {
     }
     private JSONObject fresh() throws Exception {
         byte[] code=new byte[6],token=new byte[32]; random.nextBytes(code); random.nextBytes(token);
-        return new JSONObject().put("code",hex(code,true)).put("token",hex(token,false))
+        StablePanelIdentity stable=store.stableIdentity();
+        return new JSONObject().put("code",stable==null?hex(code,true):stable.code).put("token",stable==null?hex(token,false):stable.token)
             .put("registered",false).put("everActive",false).put("pendingProof",false)
             .put("attempts",0).put("next",0);
     }
@@ -38,7 +39,22 @@ public final class PanelClient {
     private void load() throws Exception {
         if(state!=null) return;
         String raw=store.read();
-        state=raw==null?fresh():new JSONObject(raw);
+        if(raw==null) {
+            state=fresh();
+            StablePanelIdentity stable=store.stableIdentity();
+            if(stable!=null) {
+                // Resolve a legacy installation BEFORE registering anything new. Network
+                // errors deliberately fail closed; an outage must not orphan its playlist.
+                JSONObject recovered;
+                try { recovered=transport.call("recover_device_v1",new JSONObject()
+                    .put("p_recovery_code",stable.code).put("p_recovery_token",stable.token));
+                } catch(Exception unavailable) { state=null;throw unavailable; }
+                String status=recovered.optString("status");
+                if("recovered".equals(status) && "universe".equals(recovered.optString("app_type"))) {
+                    state.put("code",recovered.getString("device_code")).put("recoveryBound",true);
+                } else if(!"not_found".equals(status)) { state=null;throw new Exception("recovery_unavailable"); }
+            }
+        } else state=new JSONObject(raw);
         if(!state.getString("code").matches("[0-9A-F]{12}") ||
            !state.getString("token").matches("[0-9a-f]{64}") ||
            !state.has("everActive") || !state.has("pendingProof")) { state=null; throw new Exception("identity"); }
@@ -60,7 +76,7 @@ public final class PanelClient {
         long wait=Math.max(base,Math.min(86400L,Math.max(0,seconds))*1000L);
         state.put("attempts",attempts).put("next",clock.now()+wait+random.nextInt(1001)); save();
     }
-    private void resetBackoff() throws Exception { state.put("attempts",0).put("next",clock.now()+60000L); save(); }
+    private void resetBackoff(long interval) throws Exception { state.put("attempts",0).put("next",clock.now()+interval); save(); }
     private void validateResponse(JSONObject r) throws Exception {
         if(r.has("device_code")&&!state.getString("code").equals(r.getString("device_code"))) throw new Exception("mismatch");
         if(r.has("app_type")&&!"universe".equals(r.getString("app_type"))) throw new Exception("mismatch");
@@ -68,7 +84,9 @@ public final class PanelClient {
     /** Cache-first, one refresh per call. Offline cache allowed for at most 24h and never past server expiry.
      * Denial is authoritative. Exceptions and secrets are deliberately never forwarded/logged.
      */
-    public synchronized void open() {
+    public void open() { open(60000L); }
+    public synchronized void open(long interval) {
+        interval = Math.max(5000L, interval);
         try {
             load(); save(); // Reassert durability even after a previous write failure.
             JSONObject cached=state.optJSONObject("cache");
@@ -85,7 +103,32 @@ public final class PanelClient {
                 if(!"registered".equals(status)) { stop("pairing_required"); defer(null); return; }
                 state.put("registered",true); save();
             }
+            StablePanelIdentity stable=store.stableIdentity();
+            if(stable!=null && !state.optBoolean("recoveryBound")) {
+                // Authenticated by this installation's EXISTING primary credential.
+                JSONObject bound=transport.call("bind_device_recovery_v1",request()
+                    .put("p_recovery_code",stable.code).put("p_recovery_token",stable.token));
+                if(!"bound".equals(bound.optString("status"))) { defer(bound);return; }
+                state.put("recoveryBound",true);save();
+            }
             JSONObject r=transport.call("get_device_config_v2",request());
+            if("unauthorized".equals(r.optString("status"))) {
+                // An admin may have deleted this installation. Reassert ONLY the
+                // same durable code/token, never rotate identity or claim a collision.
+                stop("unauthorized");
+                JSONObject registration=transport.call("register_device_v2",request()
+                    .put("p_app_type","universe").put("p_model","Android TV"));
+                validateResponse(registration);
+                if("rate_limited".equals(registration.optString("status"))) { defer(registration); return; }
+                if(!"registered".equals(registration.optString("status"))) { defer(null); return; }
+                if(stable!=null) {
+                    JSONObject rebound=transport.call("bind_device_recovery_v1",request()
+                        .put("p_recovery_code",stable.code).put("p_recovery_token",stable.token));
+                    if(!"bound".equals(rebound.optString("status"))) { state.put("recoveryBound",false);defer(rebound);return; }
+                    state.put("recoveryBound",true);save();
+                }
+                r=transport.call("get_device_config_v2",request());
+            }
             // Any active observation conservatively burns renewal permission before validation.
             if("active".equals(r.optString("status"))) {
                 state.put("everActive",true).put("pendingProof",false); save();
@@ -101,13 +144,16 @@ public final class PanelClient {
                         stop("invalid_config"); defer(null); return;
                     }
                     state.put("everActive",true).put("pendingProof",false).put("cache",r).put("cachedAt",now);
-                    state.remove("blocked"); resetBackoff();
+                    state.remove("blocked"); resetBackoff(interval);
                     freshDelivery=true;
                     try { listener.onConfig(new JSONObject(r.toString())); } finally { freshDelivery=false; }
                     return;
                 case "pending":
                     if(state.optBoolean("everActive")) { stop("pairing_required"); return; }
-                    state.put("pendingProof",true); stop("pending"); resetBackoff(); return;
+                    state.put("pendingProof",true); stop("pending");
+                    // Pairing is interactive. Twelve polls/minute stay below the server's
+                    // 30/minute device budget; active leases and failures keep their backoff.
+                    state.put("attempts",0).put("next",clock.now()+5000L); save(); return;
                 case "registration_expired":
                     stop(status);
                     // Server guarantees only never-activated, playlist-free registrations expire.
@@ -118,7 +164,7 @@ public final class PanelClient {
                 case "rate_limited": defer(r); return;
                 case "inactive": case "expired": case "unauthorized":
                     // Inactive is NOT proof of never activated.
-                    state.put("pendingProof",false); stop(status); resetBackoff(); return;
+                    state.put("pendingProof",false); stop(status); resetBackoff(interval); return;
                 default: stop("pairing_required"); defer(null);
             }
         } catch(Exception ignored) {

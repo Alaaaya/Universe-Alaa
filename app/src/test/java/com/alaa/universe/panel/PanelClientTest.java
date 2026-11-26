@@ -33,7 +33,7 @@ public class PanelClientTest {
             return r;
         };
     }
-    PanelClient client() { return new PanelClient(store,wire,()->now,new SecureRandom(),new PanelClient.Listener(){
+    PanelClient client() { return new PanelClient(store,(f,r)->wire.call(f,r),()->now,new SecureRandom(),new PanelClient.Listener(){
         public void onConfig(JSONObject c){configs++;}
         public void onStopped(String r){stopped=r;}
     }); }
@@ -80,10 +80,36 @@ public class PanelClientTest {
     }
 
     @Test public void successCooldownSurvivesRestart() throws Exception {
-        client().open(); int count=calls;
+        configStatus="active";client().open(); int count=calls;
         assertTrue(new JSONObject(store.value).getLong("next")>=now+60000);
         client().open(); now+=59999; client().open(); assertEquals(count,calls);
         now++; client().open(); assertEquals(count+1,calls);
+    }
+    @Test public void pendingActivationDetectedWithoutTapOrIdentityChange() throws Exception {
+        PanelClient c=client();String code=c.displayCode();c.open();
+        assertEquals(2,calls);assertEquals("pending",stopped);
+        configStatus="active";
+        now+=4999;c.open();assertEquals(0,configs);
+        now++;c.open();assertEquals(1,configs);assertEquals(3,calls);
+        assertEquals(code,c.displayCode());
+        assertEquals(60000,new JSONObject(store.value).getLong("next")-now);
+    }
+    @Test public void deletedDeviceReRegistersSameIdentityWithoutGrantingAccess() throws Exception {
+        PanelClient c=client();c.open();String code=c.displayCode();
+        String token=new JSONObject(store.value).getString("token");
+        now+=5000;
+        final int[] gets={0},registrations={0};
+        wire=(fn,req)->{
+            assertEquals(code,req.getString("p_device_code"));
+            assertEquals(token,req.getString("p_device_token"));
+            if(fn.equals("register_device_v2")){
+                registrations[0]++;return new JSONObject().put("status","registered");
+            }
+            return new JSONObject().put("status",gets[0]++==0?"unauthorized":"pending");
+        };
+        c.open();assertEquals(1,registrations[0]);assertEquals(2,gets[0]);
+        assertEquals("pending",stopped);assertEquals(0,configs);
+        assertEquals(code,c.displayCode());assertFalse(new JSONObject(store.value).has("cache"));
     }
     @Test public void invalidActiveCannotRenewPendingIdentity() throws Exception {
         PanelClient c=client();c.open();String code=c.displayCode();now+=60000;
