@@ -125,8 +125,8 @@ class AtlasThemeTest {
             assertTrue(s.findFocus()?.tag.toString().endsWith("-12"))
         }
         s.openThemes();shot(s,"05-settings");assertEquals("themes",s.page)
-        views(s).filterIsInstance<TextView>().first{it.text=="أحمر"}.performClick()
-        layout(s);assertEquals("red",s.theme);assertEquals("red",(s.getChildAt(0) as Stage).theme)
+        views(s).filterIsInstance<TextView>().first{it.text=="أزرق ملكي"}.performClick()
+        layout(s);assertEquals("royal",s.theme);assertEquals("royal",(s.getChildAt(0) as Stage).theme)
         s.openThemes();layout(s);views(s).filterIsInstance<TextView>().first{it.text=="أطلس · Atlas"}.performClick()
         layout(s);assertEquals(Atlas.ID,s.theme)
         assertEquals(Atlas.ID,a.getSharedPreferences("appearance",0).getString("theme",null))

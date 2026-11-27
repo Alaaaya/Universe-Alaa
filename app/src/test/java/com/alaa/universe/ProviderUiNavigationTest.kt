@@ -18,7 +18,7 @@ class ProviderUiNavigationTest {
  private fun render(p:ProviderUi){ProviderUi::class.java.getDeclaredMethod("renderEpisodes").apply{isAccessible=true}.invoke(p)}
  private fun scenario(test:(UniverseScreen,ProviderUi)->Unit){
   val c=Robolectric.buildActivity(HomeActivity::class.java).create()
-  val s=c.get().screen;val p=s.provider;p.testMode=true
+  val s=c.get().screen;s.theme="royal";val p=s.provider;p.testMode=true
   try{test(s,p)}finally{c.destroy()}
  }
  private fun buttons(s:UniverseScreen):List<TextView>{val g=s.getChildAt(0) as ViewGroup;return (0 until g.childCount).map{g.getChildAt(it)}.filterIsInstance<TextView>().filter{it.isFocusable}}

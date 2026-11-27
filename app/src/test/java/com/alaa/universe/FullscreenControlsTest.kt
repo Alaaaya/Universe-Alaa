@@ -25,7 +25,7 @@ class FullscreenControlsTest {
  private fun field(p:Any,n:String,v:Any){p.javaClass.getDeclaredField(n).apply{isAccessible=true}.set(p,v)}
  @Test fun fullscreenNativeShotsAndThemes(){
   val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
-  val a=controller.get();val p=a.screen.provider;p.testMode=true
+  val a=controller.get();a.screen.theme="royal";val p=a.screen.provider;p.testMode=true
   controller.start().resume().visible()
   val exo=ExoPlayer.Builder(a).build();field(p.playback,"player",exo)
   for(kind in listOf("live","episode")){
@@ -73,7 +73,7 @@ class FullscreenControlsTest {
 
  @Test fun activityRemoteRecoversAfterHideAndZapsLiveWithoutShowingControls(){
   val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
-  val a=controller.get();val p=a.screen.provider;p.testMode=true
+  val a=controller.get();a.screen.theme="royal";val p=a.screen.provider;p.testMode=true
   controller.start().resume().visible()
   val repo=ProviderRepository(CredentialVault(a,{javax.crypto.spec.SecretKeySpec(ByteArray(16){5},"AES")},"remote-fixture")){url->
    when {

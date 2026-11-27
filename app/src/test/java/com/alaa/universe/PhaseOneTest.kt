@@ -15,7 +15,7 @@ import java.io.File
 @Config(sdk=[28],qualifiers="w1920dp-h1080dp-land-television-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhaseOneTest {
- private fun activity()=Robolectric.buildActivity(HomeActivity::class.java).setup().visible().get().also{it.screen.previewFixtures=true;it.screen.provider.testMode=true;it.screen.fixedClock="19:42";it.screen.home();layout(it)}
+ private fun activity()=Robolectric.buildActivity(HomeActivity::class.java).setup().visible().get().also{it.screen.theme="royal";it.screen.previewFixtures=true;it.screen.provider.testMode=true;it.screen.fixedClock="19:42";it.screen.home();layout(it)}
  private fun layout(a:HomeActivity){a.screen.measure(View.MeasureSpec.makeMeasureSpec(1920,1073741824),View.MeasureSpec.makeMeasureSpec(1080,1073741824));a.screen.layout(0,0,1920,1080);shadowOf(Looper.getMainLooper()).idle()}
  private fun key(a:HomeActivity,c:Int){a.dispatchKeyEvent(KeyEvent(0,c));a.dispatchKeyEvent(KeyEvent(1,c));layout(a)}
  private fun shot(a:HomeActivity,n:String){layout(a);val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);a.screen.draw(Canvas(b));val out=File("build/test-artifacts/red-shots").apply{mkdirs()};File(out,"$n.png").outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}}
@@ -41,7 +41,7 @@ class PhaseOneTest {
   assertTrue(settings.requestFocus());key(a,23);assertEquals("themes",a.screen.page);a.finish()
  }
  @Test fun redAllScreens(){
-  val a=activity();assertEquals("red",a.screen.theme)
+  val a=activity();a.screen.theme="red";a.screen.home();assertEquals("red",a.screen.theme)
   shot(a,"home");a.screen.categories();shot(a,"categories");a.screen.live();shot(a,"channels")
   a.screen.catalogue(false);shot(a,"movies");a.screen.movieDetail();shot(a,"movie-detail")
   a.screen.catalogue(true);shot(a,"series");a.screen.seriesDetail();shot(a,"series-detail")
@@ -54,7 +54,7 @@ class PhaseOneTest {
   key(a,22);assertNotNull(a.screen.findFocus());a.finish()
  }
  @Test fun homeNavigationAndThemes(){
-  val a=activity();assertEquals("red",a.screen.theme);shot(a,"home-en");shot(a,"home-gold")
+  val a=activity();assertEquals("royal",a.screen.theme);shot(a,"home-en");shot(a,"home-gold")
   val labels=mutableSetOf(a.screen.findFocus()?.contentDescription.toString())
   repeat(5){key(a,22);labels.add(a.screen.findFocus()?.contentDescription.toString())}
   assertEquals(6,labels.size)

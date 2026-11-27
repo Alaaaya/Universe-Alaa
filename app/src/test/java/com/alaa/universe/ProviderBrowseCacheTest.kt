@@ -17,7 +17,7 @@ class ProviderBrowseCacheTest {
     private fun get(p:ProviderUi,name:String)=ProviderUi::class.java.getDeclaredField(name).apply{isAccessible=true}.get(p)
     @Test fun categoryFirstAndDeepPageRedrawReuseExactOrderedListUntilSnapshotChanges() {
         val activity=Robolectric.buildActivity(Activity::class.java).setup().get()
-        val screen=UniverseScreen(activity);val p=screen.provider;p.testMode=true
+        val screen=UniverseScreen(activity);screen.theme="royal";val p=screen.provider;p.testMode=true
         val snap=ProviderSnapshot("Fixture",null,(0 until 9175).map{MediaEntry("$it","Channel $it","g","live")},listOf(MediaCategory("g","Group","live")))
         set(p,"snapshot",snap)
         p.categories()

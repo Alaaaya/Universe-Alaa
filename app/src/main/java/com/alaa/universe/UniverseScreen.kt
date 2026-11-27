@@ -9,7 +9,13 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class UniverseScreen(context:Context): FrameLayout(context) {
-    var theme=context.getSharedPreferences("appearance",0).getString("theme",if(context.packageName.endsWith(".atlaspreview")) Atlas.ID else "red")!!
+    var theme=context.getSharedPreferences("appearance",0).let { prefs->
+        val saved=prefs.getString("theme",if(context.packageName.endsWith(".atlaspreview")) Atlas.ID else "harak")!!
+        if(saved in listOf("red","gold","blue")){
+            prefs.edit().putString("theme","harak").apply()
+            "harak"
+        }else saved
+    }
     var previewFixtures=false
     val provider by lazy { ProviderUi(this) }
     var homeTheme=context.getSharedPreferences("appearance",0).getString("home","classic")!!
@@ -198,17 +204,17 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         page="themes";reset()
         if(theme==Atlas.ID){atlasSettings();return}
         text(if(arabic)"المظهر" else "Theme",100,80,1300,100,56f)
-        val labels=listOf("Red","Gold","Blue","Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas")
+        val labels=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas")
         val rows=labels.mapIndexed{i,label->button(label,100,230+i*115,1100,100,40f){
             selectAppearance(i)
         }}.toMutableList()
         rows.add(button("Check for updates",1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()})
-        chain(rows);focus(rows[if(homeTheme=="prayer")4 else if(theme=="harak")5 else listOf("red","gold","blue","royal").indexOf(theme).coerceAtLeast(0)])
+        chain(rows);focus(rows[if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else 0])
 
     }
     private fun selectAppearance(i:Int){
-        if(i==4) homeTheme="prayer" else {
-            homeTheme="classic";theme=listOf("red","gold","blue","royal","","harak",Atlas.ID)[i]
+        if(i==1) homeTheme="prayer" else {
+            homeTheme="classic";theme=listOf("royal","","harak",Atlas.ID)[i]
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }
@@ -225,8 +231,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         Atlas.label(stage,"أطلس",255,668,555,68,50f,Atlas.fg,true)
         Atlas.label(stage,"الثيم النشط",190,739,620,48,29f,Atlas.mint,true)
         Atlas.label(stage,"واجهة عربية للريموت واللمس",166,843,733,55,31f,Atlas.muted)
-        val themes=listOf("أحمر","ذهبي","أزرق","أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas").mapIndexed{i,title->
-            Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==6){selectAppearance(i)}
+        val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas").mapIndexed{i,title->
+            Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==3){selectAppearance(i)}
         }
         val tools=listOf(
             Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,86,34f){provider.loginDialog()},

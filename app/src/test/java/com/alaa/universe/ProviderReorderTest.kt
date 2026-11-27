@@ -25,7 +25,7 @@ class ProviderReorderTest {
     private fun load(p:ProviderUi,s:ProviderSnapshot){ProviderUi::class.java.getDeclaredField("snapshot").apply{isAccessible=true}.set(p,s)}
     private fun scenario(clear:Boolean=true,test:(UniverseScreen,ProviderUi)->Unit){
         val c=Robolectric.buildActivity(HomeActivity::class.java).create()
-        val s=c.get().screen;val p=s.provider;p.testMode=true
+        val s=c.get().screen;s.theme="royal";val p=s.provider;p.testMode=true
         if(clear){s.context.getSharedPreferences("media-order-v1",0).edit().clear().commit();s.context.getSharedPreferences("media-state",0).edit().clear().commit()}
         load(p,snapshot())
         try{test(s,p)}finally{c.destroy()}
