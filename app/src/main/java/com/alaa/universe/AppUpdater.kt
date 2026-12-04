@@ -14,7 +14,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-class AppUpdater(private val activity:Activity) {
+class AppUpdater(private val activity:Activity, private val arabic:()->Boolean = { false }) {
+    private fun text(en:String, ar:String)=if(arabic())ar else en
     companion object {
         const val MANIFEST_URL="https://salaciously-comparably-discreet-hairtail.kitten.space/version.json"
         fun newer(json:String,current:Long):Boolean=JSONObject(json).getLong("versionCode")>current
@@ -28,10 +29,10 @@ class AppUpdater(private val activity:Activity) {
         require(URL(url).protocol=="https"){"HTTPS required"}
         return (URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=15000;readTimeout=30000;instanceFollowRedirects=false}
     }
-    private fun error(message:String){ui{PremiumDialogs.builder(activity).setMessage(message).setPositiveButton("OK",null).show()}}
+    private fun error(message:String){ui{PremiumDialogs.builder(activity).setMessage(message).setPositiveButton(text("OK","حسنًا"),null).show()}}
     fun check(quiet:Boolean=false){
         if(closed)return
-        if(busy){if(!quiet)error("An update check or download is already running.");return}
+        if(busy){if(!quiet)error(text("An update check or download is already running.","جارٍ التحقّق من التحديثات أو تنزيلها بالفعل."));return}
         busy=true
         worker.execute{
             try{
@@ -42,11 +43,11 @@ class AppUpdater(private val activity:Activity) {
                 val current=activity.packageManager.getPackageInfo(activity.packageName,0).versionCode.toLong()
                 busy=false
                 if(newer(text,current))ui{
-                    PremiumDialogs.builder(activity).setTitle("Update "+json.getString("versionName"))
-                        .setMessage(json.optString("notes")).setNegativeButton("Later",null)
-                        .setPositiveButton("Download"){_,_->download(json)}.show()
-                }else if(!quiet)error("You're up to date.")
-            }catch(e:Exception){if(!quiet)error("Could not check for updates. Please try again.")}
+                    PremiumDialogs.builder(activity).setTitle(text("Update ","تحديث ")+json.getString("versionName"))
+                        .setMessage(json.optString("notes")).setNegativeButton(text("Later","لاحقًا"),null)
+                        .setPositiveButton(text("Download","تنزيل")){_,_->download(json)}.show()
+                }else if(!quiet)error(text("You're up to date.","التطبيق محدّث."))
+            }catch(e:Exception){if(!quiet)error(text("Could not check for updates. Please try again.","تعذّر التحقّق من التحديثات. حاول مجددًا."))}
             finally{busy=false}
         }
     }
@@ -54,7 +55,7 @@ class AppUpdater(private val activity:Activity) {
         if(busy||closed)return
         busy=true
         val bar=ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=true;max=100}
-        val dialog=PremiumDialogs.builder(activity).setTitle("Downloading update").setView(bar).setCancelable(false).create()
+        val dialog=PremiumDialogs.builder(activity).setTitle(text("Downloading update","جارٍ تنزيل التحديث")).setView(bar).setCancelable(false).create()
         dialog.show()
         worker.execute{
             val folder=File(activity.cacheDir,"updates").apply{mkdirs()}
@@ -91,16 +92,16 @@ class AppUpdater(private val activity:Activity) {
                 require(part.renameTo(apk))
                 pending=apk
                 ui{dialog.dismiss();install()}
-            }catch(e:Exception){part.delete();ui{dialog.dismiss()};error("Update download failed or could not be verified. Try again.")}
+            }catch(e:Exception){part.delete();ui{dialog.dismiss()};error(text("Update download failed or could not be verified. Try again.","تعذّر تنزيل التحديث أو التحقّق منه. حاول مجددًا."))}
             finally{busy=false}
         }
     }
     private fun install(){
         val apk=pending?:return
         if(Build.VERSION.SDK_INT>=26&&!activity.packageManager.canRequestPackageInstalls()){
-            PremiumDialogs.builder(activity).setMessage("Allow universe-Alaa to install updates on the next screen, then return here.")
-                .setNegativeButton("Later",null).setPositiveButton("Open settings"){_,_->
-                    try{activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.packageName)))}catch(e:Exception){error("Open Android Settings and allow unknown app installs for universe-Alaa.")}
+            PremiumDialogs.builder(activity).setMessage(text("Allow universe-Alaa to install updates on the next screen, then return here.","اسمح لتطبيق Universe-Alaa بتثبيت التحديثات في الشاشة التالية، ثم ارجع إلى هنا."))
+                .setNegativeButton(text("Later","لاحقًا"),null).setPositiveButton(text("Open settings","فتح الإعدادات")){_,_->
+                    try{activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.packageName)))}catch(e:Exception){error(text("Open Android Settings and allow unknown app installs for universe-Alaa.","افتح إعدادات Android واسمح لتطبيق Universe-Alaa بالتثبيت من مصادر غير معروفة."))}
                 }.show()
             return
         }
@@ -109,7 +110,7 @@ class AppUpdater(private val activity:Activity) {
             activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             pending=null
-        }catch(e:Exception){error("No package installer available on this device.")}
+        }catch(e:Exception){error(text("No package installer available on this device.","ما في أداة لتثبيت التطبيقات على هالجهاز."))}
     }
     fun resume(){if(pending!=null&&(Build.VERSION.SDK_INT<26||activity.packageManager.canRequestPackageInstalls()))install()}
     fun close(){closed=true;worker.shutdownNow()}

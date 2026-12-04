@@ -16,7 +16,10 @@ class HomeActivity : Activity() {
         screen = UniverseScreen(this)
         setContentView(screen)
         screen.home()
-        updater=AppUpdater(this)
+        updater=AppUpdater(this){
+            screen.arabic || screen.theme in setOf("harak", Atlas.ID) ||
+                java.util.Locale.getDefault().language=="ar"
+        }
         if(!packageName.endsWith(".atlaspreview"))updater.check(quiet=true)
     }
     override fun dispatchKeyEvent(event:android.view.KeyEvent):Boolean {
