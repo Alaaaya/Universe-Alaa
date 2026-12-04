@@ -235,6 +235,20 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var full=false
     private var fullscreenControls:FullscreenControls?=null
     private var statusView:TextView?=null
+    private fun statusCopy(message:String)=when(message){
+        "Loading stream…", "Buffering…"->local("Loading stream…","جارٍ تحميل البث…")
+        "Playback ended"->local(message,"انتهى البث")
+        "Unable to play this stream. Check connection or choose another item."->local(message,"تعذّر تشغيل البث. تحقّق من الاتصال أو اختر محتوى آخر.")
+        "Stream unavailable. Check playlist settings."->local(message,"البث غير متاح. تحقّق من إعدادات القائمة.")
+        else->message
+    }
+    private fun bindStatus(view:TextView){statusView=view;renderStatus(playback.statusMessage)}
+    private fun renderStatus(message:String){statusView?.apply{
+        val copy=statusCopy(message)
+        if(text.toString()!=copy)text=copy
+        visibility=if(copy.isEmpty())View.INVISIBLE else View.VISIBLE
+    }}
+
     private var stage:Stage?=null
     private val pictures=mutableListOf<ImageView>()
     var imageHttpAllowed=false; private set
@@ -301,7 +315,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         } else progressStore().save(item,position,duration)
     }
-    val playback=PlaybackSession(context,{repository},{message->statusView?.text=message},
+    val playback=PlaybackSession(context,{repository},{message->renderStatus(message)},
         progressChanged={item,position,duration,ended->onPlaybackProgress(item,position,duration,ended)},
         seriesScope={selected?.takeIf{it.kind=="series"}?.id})
     private val panelNetwork=Executors.newSingleThreadExecutor()
@@ -1008,7 +1022,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             open.tag="provider-fullscreen";fav.tag="provider-favorite"
             cards.forEach{it.nextFocusRightId=open.id};open.nextFocusLeftId=cards.firstOrNull()?.id?:open.id
             fav.nextFocusLeftId=open.nextFocusLeftId;fav.nextFocusUpId=open.id
-            statusView=text("",previewX,if(harak)820 else 968,previewWidth,46,23f)
+            bindStatus(text("",previewX,if(harak)820 else 968,previewWidth,46,23f))
             playback.zap={delta->zap(delta)}
             open.nextFocusDownId=fav.id
         }
@@ -1210,7 +1224,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             actions.add(Atlas.row(s,"ملء الشاشة",619,834,259,70,26f){if(playback.entry!=null)fullscreen()})
             actions.forEachIndexed{i,v->v.nextFocusLeftId=actions.getOrNull(i-1)?.id?:v.id;v.nextFocusRightId=actions.getOrNull(i+1)?.id?:cards.firstOrNull()?.id?:categoryRows.firstOrNull()?.id?:v.id;v.nextFocusUpId=back.id;v.nextFocusDownId=v.id}
             cards.forEach{it.nextFocusLeftId=actions.last().id}
-            statusView=Atlas.label(s,"",78,918,795,46,23f,Atlas.muted)
+            bindStatus(Atlas.label(s,"",78,918,795,46,23f,Atlas.muted))
             playback.zap={delta->zap(delta)}
         }
         Atlas.label(s,if(moving!=null)"↑ ↓ انقل العنصر · OK حفظ · رجوع إلغاء" else "${if(items.isEmpty())0 else offset+1}–${offset+items.size} / ${currentList.size}",if(live)xLive else 54,997,if(live)Atlas.LIVE_W else 1397,44,25f,Atlas.muted)
@@ -1410,8 +1424,14 @@ class ProviderUi(private val screen:UniverseScreen) {
         controls.openChannels={openChannelList()}
         fullscreenControls=controls
         stage!!.put(controls,0,0,1920,1080)
-        statusView=TextView(context).apply{text="";setTextColor(Color.WHITE);gravity=Gravity.CENTER}
-        controls.stage.put(statusView!!,400,740,1120,60,27f)
+        val playbackMessage=TextView(context).apply{
+            tag="fullscreen-playback-status";setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            textDirection=View.TEXT_DIRECTION_FIRST_STRONG;maxLines=2
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            background=surface(0xe6111722.toInt(),accent)
+        }
+        stage!!.put(playbackMessage,735,670,870,90,26f)
+        bindStatus(playbackMessage)
         controls.initialFocus()
     }
     private fun openChannelList(){

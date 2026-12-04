@@ -18,27 +18,43 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
     private val white=0xfff7f1e7.toInt()
     private val divider=0xff494137.toInt()
     private val atlasPage=if(roomy)7 else 10
-    private var atlasStart=(at-4).coerceIn(0,(channels.size-atlasPage).coerceAtLeast(0))
+    private val pageSize=if(atlasLogo!=null)atlasPage else 9
+    private var windowStart=(at-4).coerceIn(0,(channels.size-pageSize).coerceAtLeast(0))
     init {addView(stage,LayoutParams(-1,-1));render()}
     private fun render(){
         stage.removeAllViews()
         val logo=atlasLogo
         if(logo!=null){renderAtlas(logo);return}
-        stage.put(View(context).apply{setBackgroundColor(0xe6101018.toInt())},0,0,660,1080)
+        stage.put(View(context).apply{setBackgroundColor(0xee101621.toInt())},0,0,660,1080)
         val back=BackButton.add(stage,accent,close)
-        Harak.label(stage,"القنوات",120,24,480,72,32f)
-        val start=(at-4).coerceIn(0,(channels.size-9).coerceAtLeast(0))
-        stage.swipe={_,_,_,dy->at=(at+if(dy<0)9 else -9).coerceIn(0,channels.lastIndex.coerceAtLeast(0));render()}
-        BrowseIndex.page(channels,start,9).forEachIndexed{i,e->
+        Harak.label(stage,"القنوات",120,24,480,72,32f).setTextColor(accent)
+        stage.swipe={x,_,dx,dy->
+            if(x in 0f..660f && kotlin.math.abs(dy)>kotlin.math.abs(dx))scrollPage(if(dy<0)1 else -1)
+        }
+        BrowseIndex.page(channels,windowStart,pageSize).forEachIndexed{i,e->
+            val index=i+windowStart
             val y=126+i*98
             val row=Harak.button(stage,e.name,28,y,602,86,26f){choose(e)}
+            row.tag="channel-drawer-row-$index"
             row.contentDescription="Channel ${e.name}"
-            if(i+start==at){row.background=Harak.box(focus=true);row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
+            row.setOnFocusChangeListener(null)
+            row.background=StateListDrawable().apply {
+                fun surface(fill:Int,stroke:Int=0x334f6077)=Atlas.shape(fill,16f,stroke,2)
+                addState(intArrayOf(android.R.attr.state_focused),surface(0xff29354a.toInt(),accent))
+                addState(intArrayOf(android.R.attr.state_pressed),surface(0xff29354a.toInt(),accent))
+                addState(intArrayOf(),surface(if(e.id==playing)0xff1d2939.toInt() else 0xff141a25.toInt(),if(e.id==playing)accent else 0x334f6077))
+            }
+            if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
         }
+    }
+    private fun scrollPage(delta:Int){
+        if(channels.isEmpty())return
+        val next=(windowStart+delta*pageSize).coerceIn(0,(channels.size-pageSize).coerceAtLeast(0))
+        if(next!=windowStart){windowStart=next;at=next;render()}
     }
     private fun renderAtlas(bindLogo:(MediaEntry,ImageView)->Unit){
         // Use the available vertical space and a wider cinema drawer, while keeping
-        // the same ten-row window so 9,000-channel lists stay bounded and responsive.
+        // a bounded seven- or ten-row window, independent of catalogue size.
         val panelX=30;val panelY=22;val panelW=720;val panelH=1036
         val rowX=49;val rowW=682;val rowH=if(roomy)118 else 88;val rowStep=if(roomy)129 else 92;val rowTop=111
         Atlas.block(stage,panelX,panelY,panelW,panelH,0xed161416.toInt(),24f,divider)
@@ -49,12 +65,11 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         Atlas.block(stage,49,101,682,1,divider)
         stage.swipe={x,y,dx,dy->
             if(x in 30f..750f && y in 112f..1045f && kotlin.math.abs(dy)>kotlin.math.abs(dx)) {
-                val next=(atlasStart+if(dy<0)atlasPage else -atlasPage).coerceIn(0,(channels.size-atlasPage).coerceAtLeast(0))
-                if(next!=atlasStart){atlasStart=next;at=next;render()}
+                scrollPage(if(dy<0)1 else -1)
             }
         }
-        BrowseIndex.page(channels,atlasStart,atlasPage).forEachIndexed{i,entry->
-            val index=atlasStart+i
+        BrowseIndex.page(channels,windowStart,atlasPage).forEachIndexed{i,entry->
+            val index=windowStart+i
             val number=(index+1).toString().padStart(2,'0')
             val y=rowTop+i*rowStep
             val onAir=entry.id==playing
@@ -91,13 +106,17 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
             if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
         }
     }
-    private fun selectAtlas(index:Int){
+    private fun selectRow(index:Int){
         at=index
-        if(at<atlasStart)atlasStart=at
-        else if(at>=atlasStart+atlasPage)atlasStart=at-atlasPage+1
-        val visible=stage.findViewWithTag<View>("atlas-drawer-row-$at")
-        if(visible!=null){visible.requestFocus();stage.findViewWithTag<View>("universe-back").nextFocusDownId=visible.id}
-        else render()
+        if(at<windowStart)windowStart=at
+        else if(at>=windowStart+pageSize)windowStart=at-pageSize+1
+        val tag=if(atlasLogo==null)"channel-drawer-row-$at" else "atlas-drawer-row-$at"
+        val visible=stage.findViewWithTag<View>(tag)
+        if(visible!=null){
+            visible.requestFocus()
+            val back=stage.findViewWithTag<View>("universe-back")
+            back.nextFocusDownId=visible.id;visible.nextFocusUpId=back.id
+        }else render()
     }
     fun key(e:KeyEvent):Boolean {
         val ok=e.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -114,9 +133,8 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         if(e.keyCode==KeyEvent.KEYCODE_DPAD_UP||e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN){
             releasedKey=e.keyCode
             if(e.keyCode==KeyEvent.KEYCODE_DPAD_UP&&at==0){stage.findViewWithTag<View>("universe-back").requestFocus()}
-            else if(findFocus()?.tag=="universe-back"){if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN){if(atlasLogo==null)render() else selectAtlas(at)}}
-            else if(atlasLogo!=null) selectAtlas(Math.floorMod(at+if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,channels.size.coerceAtLeast(1)))
-            else {at=Math.floorMod(at+if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,channels.size.coerceAtLeast(1));render()}
+            else if(findFocus()?.tag=="universe-back"){if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN && channels.isNotEmpty())selectRow(at)}
+            else if(channels.isNotEmpty()) selectRow(Math.floorMod(at+if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,channels.size))
         }
         return true
     }

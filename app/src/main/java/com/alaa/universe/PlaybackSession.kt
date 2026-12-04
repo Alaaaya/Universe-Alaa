@@ -33,6 +33,9 @@ class PlaybackSession(
     constructor(context:Context, fixed:ProviderRepository, status:(String)->Unit):this(context,{fixed},status)
     private val repository get()=repositoryProvider()
     init { androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF) }
+    internal var statusMessage=""
+        private set
+    private fun playbackStatus(message:String){statusMessage=message;status(message)}
     var player:ExoPlayer?=null; private set
     private var view:PlayerView?=null
     var entry:MediaEntry?=null; private set
@@ -74,15 +77,16 @@ class PlaybackSession(
                     it.setHandleAudioBecomingNoisy(true)
                     it.addListener(object:Player.Listener {
                         override fun onPlaybackStateChanged(state:Int) {
-                            status(when(state){Player.STATE_READY->"";Player.STATE_BUFFERING->"Buffering…";Player.STATE_ENDED->"Playback ended";else->""})
+                            playbackStatus(when(state){Player.STATE_READY->"";Player.STATE_BUFFERING->"Buffering…";Player.STATE_ENDED->"Playback ended";else->if(player?.playerError!=null)statusMessage else ""})
                             if(state==Player.STATE_ENDED)checkpoint(ended=true) else if(state==Player.STATE_READY)checkpoint()
                             scheduleCheckpoint()
                         }
                         override fun onTracksChanged(tracks:Tracks) { applySavedTrackPreferences();applySubtitleStyle() }
-                        override fun onPlayerError(error:PlaybackException) {status("Unable to play this stream. Check connection or choose another item.")}
+                        override fun onPlayerError(error:PlaybackException) {playbackStatus("Unable to play this stream. Check connection or choose another item.")}
                     })
                 }
             entry=item
+            playbackStatus("Loading stream…")
             lastAppliedTrackKey=""
             p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
@@ -93,7 +97,7 @@ class PlaybackSession(
             if(resumePositionMs>0L)p.seekTo(resumePositionMs)
             p.play();scheduleCheckpoint()
             (context as? Activity)?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } catch (_:Exception) {status("Stream unavailable. Check playlist settings.")}
+        } catch (_:Exception) {playbackStatus("Stream unavailable. Check playlist settings.")}
     }
     fun key(event:KeyEvent):Boolean {
         if(event.action!=KeyEvent.ACTION_DOWN)return false
@@ -233,6 +237,6 @@ class PlaybackSession(
     }
     fun stop(){
         checkpoint();progressHandler.removeCallbacks(progressTick);sleepHandler.removeCallbacks(sleepStop)
-        view?.player=null;view=null;player?.release();player=null;entry=null;lastAppliedTrackKey=""
+        view?.player=null;view=null;player?.release();player=null;entry=null;lastAppliedTrackKey="";playbackStatus("")
         (context as? Activity)?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
 }
