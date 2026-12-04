@@ -16,8 +16,8 @@ import org.robolectric.annotation.Config
 class ThemePickerTest {
     private val context get()=RuntimeEnvironment.getApplication()
     private val prefs get()=context.getSharedPreferences("appearance",0)
-    private val classic=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas")
-    private val atlas=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas")
+    private val classic=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
+    private val atlas=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
     private fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{views(v.getChildAt(it))}else emptyList()
     private fun rows(s:UniverseScreen)=views(s).filterIsInstance<TextView>().filter{it.isClickable&&it.text.toString()!="Check for updates"}.filter{it.text.isNotEmpty()}
 
@@ -33,7 +33,7 @@ class ThemePickerTest {
         }
     }
     @Test fun retainedAppearancesKeepStoredSelectionAndHomeMode() {
-        for(theme in listOf("royal","harak",Atlas.ID)){
+        for(theme in listOf("royal","harak",Atlas.ID,"graphite","aurora")){
             for(home in listOf("classic","prayer")){
                 prefs.edit().clear().putString("theme",theme).putString("home",home).commit()
                 val before=prefs.all
@@ -45,8 +45,20 @@ class ThemePickerTest {
         prefs.edit().clear().commit()
         assertEquals("harak",UniverseScreen(context).theme)
     }
+    @Test fun modernGridLinksFocusWithVisualDirection(){
+        for(mode in listOf("graphite","aurora"))for(rtl in listOf(false,true)){
+            prefs.edit().clear().putString("theme",mode).commit()
+            val s=UniverseScreen(context).apply{arabic=rtl;home()}
+            val first=s.findViewWithTag<View>("modern-home-0")
+            val next=s.findViewWithTag<View>("modern-home-1")
+            val below=s.findViewWithTag<View>("modern-home-3")
+            assertEquals(next.id,if(rtl)first.nextFocusLeftId else first.nextFocusRightId)
+            assertEquals(below.id,first.nextFocusDownId)
+            assertEquals(first.id,below.nextFocusUpId)
+        }
+    }
     @Test fun exactPickerSetsAndRetainedSelectionsFromEveryPicker() {
-        for(source in listOf("royal","harak",Atlas.ID)){
+        for(source in listOf("royal","harak",Atlas.ID,"graphite","aurora")){
             for(i in classic.indices){
                 prefs.edit().clear().putString("theme",source).putString("home","classic").commit()
                 val s=UniverseScreen(context)
@@ -55,7 +67,7 @@ class ThemePickerTest {
                 assertEquals(if(source==Atlas.ID)atlas else classic,options.map{it.text.toString()})
                 assertFalse(views(s).filterIsInstance<TextView>().any{it.text.toString() in listOf("Red","Gold","Blue","أحمر","ذهبي","أزرق")})
                 assertTrue(options[i].performClick())
-                assertEquals(if(i==1)source else listOf("royal","","harak",Atlas.ID)[i],s.theme)
+                assertEquals(if(i==1)source else listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i],s.theme)
                 assertEquals(if(i==1)"prayer" else "classic",s.homeTheme)
                 val restored=UniverseScreen(context)
                 assertEquals(s.theme,restored.theme);assertEquals(s.homeTheme,restored.homeTheme)

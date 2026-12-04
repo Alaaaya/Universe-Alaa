@@ -690,7 +690,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     fun requireConnection():Boolean {if(snapshot!=null)return true;loginDialog();return false}
     private val harak get()=screen.theme=="harak"
     private val atlas get()=screen.theme==Atlas.ID
-    private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
+    private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
     private fun reset(){
         channelOverlay=null
         fullscreenControls=null
@@ -760,8 +760,9 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun button(s:String,x:Int,y:Int,w:Int,h:Int,action:()->Unit):TextView=
         if(atlas) Atlas.row(stage!!,s,x,y,w,h,action=action).apply{gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL} else text(s,x,y,w,h).apply{
             id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
-            background=if(harak)Harak.box() else surface(0x44182438);if(harak)setPadding(18,0,18,0)
-            setOnFocusChangeListener{_,f->background=if(harak)Harak.box(focus=f) else surface(if(f)accent else 0x44182438)}
+            fun rowSurface(focused:Boolean)=when{harak->Harak.box(focus=focused);screen.modern->screen.modernSurface(focused);else->surface(if(focused)accent else 0x44182438)}
+            background=rowSurface(false);if(harak||screen.modern)setPadding(18,0,18,0)
+            setOnFocusChangeListener{_,f->background=rowSurface(f)}
             setOnClickListener{action()};contentDescription=s
         }
     private fun focus(v:View?){v?.requestFocus()}
@@ -847,7 +848,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
     fun categories(){
         playback.stop();full=false;mode="live";category="";offset=0;catOffset=0
-        browse("live",!atlas)
+        browse("live",!atlas&&!screen.modern)
     }
     private fun loadOpenedCategory(c:MediaCategory){
         if(testMode || c.id.isBlank() || c.id=="favorites" || c.id=="recent" || repository.login()?.m3uUrl?.isNotBlank()==true)return
@@ -870,12 +871,12 @@ class ProviderUi(private val screen:UniverseScreen) {
         categoryOnlyView=categoryOnly
         if(kind!="live")playback.stop()
         if(atlas){browseAtlas(kind);return}
-        reset();header(if(harak)when(kind){"live"->"البث المباشر";"movie"->"الأفلام";else->"المسلسلات"}else if(kind=="live")"Live TV" else if(kind=="movie")"Movies" else "Series")
+        reset();header(if(harak||screen.modern&&screen.arabic)when(kind){"live"->"البث المباشر";"movie"->"الأفلام";else->"المسلسلات"}else if(kind=="live")"Live TV" else if(kind=="movie")"Movies" else "Series")
         val cats=allCategories()
         val categoryPage=if(harak)8 else 10
         catOffset=catOffset.coerceIn(0,maxOf(0,cats.size-categoryPage))
         val catRows=BrowseIndex.page(cats,catOffset,categoryPage).mapIndexed{i,c->
-            button(if(harak)when(c.id){""->"الكل";"favorites"->"المفضلة";"recent"->"المشاهدة الأخيرة";else->c.name}else c.name,if(harak)348 else 30,if(harak)160+i*98 else 160+i*76,if(harak)360 else if(categoryOnly)900 else 430,if(harak)86 else 70){
+            button(if(harak||screen.modern&&screen.arabic)when(c.id){""->"الكل";"favorites"->"المفضلة";"recent"->"المشاهدة الأخيرة";else->c.name}else c.name,if(harak)348 else 30,if(harak)160+i*98 else 160+i*76,if(harak)360 else if(categoryOnly)900 else 430,if(harak)86 else 70){
                 category=c.id;offset=0
                 if(categoryOnly)screen.live() else browse(mode)
                 loadOpenedCategory(c)
@@ -903,7 +904,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val cards=items.mapIndexed{i,e->
             val x=if(harak){if(live)738 else 738+(i%5)*231}else if(live)490 else 500+(i%5)*274
             val y=if(harak){if(live)160+i*100 else 160+(i/5)*344}else if(live)160+i*66 else 160+(i/5)*390
-            val w=if(harak){if(live)520 else 205}else if(live)470 else 253;val h=if(harak){if(live)88 else 310}else if(live)60 else 370
+            val w=if(harak){if(live)520 else 205}else if(live){if(screen.modern)542 else 470} else 253;val h=if(harak){if(live)88 else 310}else if(live)60 else 370
             button(if(live)e.name else "",x,y,w,h){
                 selected=e;recents.add(identity(e));saveState()
                 when(e.kind){
@@ -944,11 +945,13 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(items.isEmpty())text(if(!indexReady()||listKey() in pendingLists)"Loading…" else "No items in this category",520,380,1000,100,37f)
         if(live){
             val target=PlayerView(context).apply{useController=false;isFocusable=false}
-            stage!!.put(target,if(harak)1288 else 990,160,if(harak)588 else 882,if(harak)331 else 496);playback.attach(target)
-            val title=selected?.takeIf{it.kind=="live"}?.name?:"Select a channel"
-            text(title,if(harak)1288 else 990,if(harak)515 else 680,if(harak)588 else 882,90,35f)
-            val open=button("Fullscreen",if(harak)1288 else 990,if(harak)620 else 800,if(harak)260 else 360,72){if(playback.entry!=null)fullscreen()}
-            val fav=button("Favorite",if(harak)1288 else 990,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
+            val previewX=if(harak)1288 else if(screen.modern)1064 else 990
+            val previewWidth=if(harak)588 else if(screen.modern)808 else 882
+            stage!!.put(target,previewX,160,previewWidth,(previewWidth*9+8)/16);playback.attach(target)
+            val title=selected?.takeIf{it.kind=="live"}?.name?:if(screen.modern&&screen.arabic)"اختار قناة" else "Select a channel"
+            text(title,previewX,if(harak)515 else 680,previewWidth,90,35f)
+            val open=button(if(screen.modern&&screen.arabic)"ملء الشاشة" else "Fullscreen",previewX,if(harak)620 else 800,if(harak)260 else 360,72){if(playback.entry!=null)fullscreen()}
+            val fav=button(if(screen.modern&&screen.arabic)"المفضّلة" else "Favorite",previewX,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
             cards.forEach{it.nextFocusRightId=open.id};open.nextFocusLeftId=cards.firstOrNull()?.id?:open.id
             statusView=text(if(playback.player==null)"Select a channel to start playback" else "",if(harak)1288 else 990,if(harak)820 else 968,if(harak)588 else 870,50,24f)
             playback.zap={delta->zap(delta)}

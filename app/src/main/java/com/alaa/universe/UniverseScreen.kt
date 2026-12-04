@@ -39,7 +39,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private val groups=mutableListOf("All Channels","Favorites","Recently Viewed","AR | Alaa","AR | Cinema","AR | Sports","AR | Kids","DE | Germany","World","Documentaries")
     private val names=listOf("ALAA - ONE","ALAA - CINEMA","ALAA - WORLD","ALAA - TWO","ALAA - KIDS","ALAA - FIVE","ALAA - MAX","ALAA - CULTURE","ALAA - DRAMA","ALAA - ACTION","ALAA - MUSIC","ALAA - TRAVEL","ALAA - NATURE","ALAA - CLASSIC","ALAA - NEWS","ALAA - FAMILY")
     private lateinit var stage:Stage
-    private val accent get()=when(theme){Atlas.ID->Atlas.mint;"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
+    private val accent get()=when(theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
     private val textColor get()=if(theme=="red")Color.WHITE else 0xffe2eaf6.toInt()
     init {layoutDirection=View.LAYOUT_DIRECTION_LTR}
     private fun reset(wave:Boolean=false) {
@@ -59,10 +59,40 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private fun button(value:String,x:Int,y:Int,w:Int,h:Int,size:Float=28f,action:()->Unit):TextView =
         text(value,x,y,w,h,size).apply{
             id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
-            background=surface(if(theme=="red")Color.BLACK else 0x22020c1c)
-            setOnFocusChangeListener{_,f->background=surface(if(f)accent else if(theme=="red")Color.BLACK else 0x22020c1c)}
+            background=if(modern)modernSurface(false) else surface(if(theme=="red")Color.BLACK else 0x22020c1c)
+            setOnFocusChangeListener{_,f->background=if(modern)modernSurface(f) else surface(if(f)accent else if(theme=="red")Color.BLACK else 0x22020c1c)}
             setOnClickListener{action()}
         }
+    internal val modern get()=theme=="graphite"||theme=="aurora"
+    internal fun modernSurface(focused:Boolean)=surface(if(focused)0xff20364a.toInt() else 0xaa152134.toInt(),if(focused)accent else 0xff344253.toInt()).apply{cornerRadius=18f}
+    private fun modernHome(){
+        val label=if(theme=="graphite")"Graphite" else "Aurora"
+        mark(74,65,76)
+        text("Universe  /  $label",173,67,1200,70,52f).typeface=Typeface.DEFAULT_BOLD
+        text(clock(),1555,67,278,60,40f).apply{gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL;tag="classic-home-clock"}
+        text(homeDate(),1480,137,353,43,26f).apply{gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL;tag="classic-home-date"}
+        text(provider.snapshot?.name?:if(arabic)"ما في قائمة متصلة" else "No playlist connected",173,143,1150,47,29f,0xffb3c5db.toInt())
+        val labels=if(arabic)listOf("القنوات","الأفلام","المسلسلات","مصدر المشاهدة","الإعدادات","تحديث القائمة") else listOf("Live TV","Movies","Series","Playlist source","Settings","Refresh playlist")
+        val icons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_subscriptions,R.drawable.ic_settings,R.drawable.ic_refresh)
+        val cards=labels.mapIndexed{i,name->
+            val col=if(arabic)2-i%3 else i%3
+            val x=74+col*603;val y=265+i/3*294
+            button(name,x,y,558,241,41f){
+                homeIndex=i
+                when(i){0->categories();1->catalogue(false);2->catalogue(true);3->provider.loginDialog();4->themeDialog();5->provider.refresh()}
+            }.apply{
+                tag="modern-home-$i";gravity=Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM;setPadding(0,0,0,(context.resources.displayMetrics.density*12).toInt());typeface=Typeface.DEFAULT_BOLD
+            }.also{icon(icons[i],x+229,y+49,100,100)}
+        }
+        cards.forEachIndexed{i,v->
+            val start=i/3*3
+            v.nextFocusLeftId=cards[(i+if(arabic)1 else -1).coerceIn(start,start+2)].id
+            v.nextFocusRightId=cards[(i+if(arabic)-1 else 1).coerceIn(start,start+2)].id
+            v.nextFocusUpId=cards[(i-3).takeIf{it>=0}?:i].id
+            v.nextFocusDownId=cards[(i+3).takeIf{it<cards.size}?:i].id
+        }
+        focus(cards[homeIndex])
+    }
     private fun focus(v:View) {v.requestFocus();v.post{if(findFocus()==null&&v.isAttachedToWindow)v.requestFocus()}}
     private fun chain(rows:List<View>) {rows.forEachIndexed{i,v->
         v.nextFocusUpId=rows[maxOf(0,i-1)].id;v.nextFocusDownId=rows[minOf(rows.lastIndex,i+1)].id
@@ -70,12 +100,13 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     }}
     private fun clock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date())
     private fun homeDate()=if(fixedClock!=null)"28 October 2026" else SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(fixedHomeDate?:Date())
-    private fun mark(x:Int,y:Int,size:Int) {stage.put(AlaaMark(context,if(theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt()),x,y,size,size)}
-    private fun icon(res:Int,x:Int,y:Int,w:Int,h:Int) {stage.put(ImageView(context).apply{setImageResource(res);setColorFilter(if(theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt());scaleType=ImageView.ScaleType.FIT_CENTER},x,y,w,h)}
+    private fun mark(x:Int,y:Int,size:Int) {stage.put(AlaaMark(context,if(modern||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt()),x,y,size,size)}
+    private fun icon(res:Int,x:Int,y:Int,w:Int,h:Int) {stage.put(ImageView(context).apply{setImageResource(res);setColorFilter(if(modern||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt());scaleType=ImageView.ScaleType.FIT_CENTER},x,y,w,h)}
     private fun ids():List<Int> = order.filter{when(selectedCategory){1->it in favorites;2->it in recents;0->true;else->it%7==selectedCategory-3}}
     fun home() {
         page="home";drawer=false;fullscreen=false;reset()
         if(homeTheme=="prayer"){prayerHome();return}
+        if(modern){modernHome();return}
         if(theme=="harak"){Harak.home(this,stage);return}
         if(theme==Atlas.ID){Atlas.home(this,stage,homeIndex){i->
             homeIndex=i;when(i){0->categories();1->catalogue(false);2->catalogue(true);3->themeDialog();4->provider.loginDialog();5->provider.refresh()}
@@ -212,18 +243,33 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private fun themeDialog() {
         page="themes";reset()
         if(theme==Atlas.ID){atlasSettings();return}
-        text(if(arabic)"المظهر" else "Theme",100,80,1300,100,56f)
-        val labels=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas")
-        val rows=labels.mapIndexed{i,label->button(label,100,230+i*115,1100,100,40f){
+        val listX=if(arabic)720 else 100
+        text(if(arabic)"المظهر" else "Theme",listX,80,1100,100,56f).apply{gravity=(if(arabic)Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL}
+        val labels=listOf(if(arabic)"أزرق ملكي" else "Royal Blue",if(arabic)"صلاة الغروب" else "Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
+        val rows=labels.mapIndexed{i,label->button(label,listX,230+i*115,1100,100,40f){
             selectAppearance(i)
         }}.toMutableList()
-        rows.add(button("Check for updates",1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()})
-        chain(rows);focus(rows[if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else 0])
+        val active=if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else if(theme=="graphite")4 else if(theme=="aurora")5 else 0
+        val updates=button(if(arabic)"التحقّق من تحديث التطبيق" else "Check for updates",if(arabic)100 else 1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()}
+        fun paint(v:TextView,f:Boolean,selected:Boolean){
+            v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
+        }
+        chain(rows)
+        val back=stage.findViewWithTag<View>("universe-back")
+        fun connect(v:TextView,i:Int){
+            v.gravity=(if(arabic)Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL
+            v.setPadding(20,0,20,0);v.isSelected=i==active
+            paint(v,false,v.isSelected);v.setOnFocusChangeListener{_,f->paint(v,f,v.isSelected)}
+        }
+        rows.forEachIndexed{i,v->connect(v,i);if(arabic)v.nextFocusLeftId=updates.id else v.nextFocusRightId=updates.id}
+        connect(updates,-1);if(arabic)updates.nextFocusRightId=rows[active].id else updates.nextFocusLeftId=rows[active].id
+        if(back!=null){rows.first().nextFocusUpId=back.id;updates.nextFocusUpId=back.id;back.nextFocusDownId=rows[active].id}
+        focus(rows[active])
 
     }
     private fun selectAppearance(i:Int){
         if(i==1) homeTheme="prayer" else {
-            homeTheme="classic";theme=listOf("royal","","harak",Atlas.ID)[i]
+            homeTheme="classic";theme=listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i]
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }
@@ -241,7 +287,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",255,717,555,68,50f,Atlas.fg,true)
         Atlas.label(stage,"الثيم النشط",190,788,620,48,29f,Atlas.mint,true)
         Atlas.label(stage,"واجهة عربية للريموت واللمس",166,869,733,55,31f,Atlas.muted)
-        val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas").mapIndexed{i,title->
+        val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق").mapIndexed{i,title->
             Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==if(prayerActive)1 else 3){selectAppearance(i)}
         }
         val tools=listOf(

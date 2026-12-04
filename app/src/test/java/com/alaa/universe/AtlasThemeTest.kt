@@ -41,6 +41,21 @@ class AtlasThemeTest {
         val b=Bitmap.createBitmap(s.width,s.height,Bitmap.Config.ARGB_8888);s.draw(Canvas(b))
         File(path,"$name.png").outputStream().use{assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,it))};b.recycle()
     }
+    @Test fun renderNewThemesAtTelevisionSize(){
+        for(theme in listOf("graphite","aurora")){
+            val c=Robolectric.buildActivity(HomeActivity::class.java).create()
+            val s=c.get().screen.apply{provider.testMode=true;this.theme=theme;homeTheme="classic";arabic=theme=="aurora"}
+            c.start().resume().visible();s.home()
+            shot(s,"modern-$theme-home")
+            s.openThemes();shot(s,"modern-$theme-settings")
+            load(s)
+            s.categories();shot(s,"modern-$theme-live")
+            assertTrue(views(s).any{it is PlayerView})
+            s.catalogue(false);assertEquals("movies",s.page);shot(s,"modern-$theme-movies")
+            s.catalogue(true);assertEquals("series",s.page);shot(s,"modern-$theme-series")
+            c.pause().stop().destroy()
+        }
+    }
     private fun load(s:UniverseScreen) {
         val kinds=listOf("live","movie","series")
         val cats=listOf("رياضة","أخبار","أطفال","وثائقي","موسيقى","ثقافة","ترفيه","عروض","سفر","محليات")
@@ -273,6 +288,26 @@ class AtlasThemeTest {
         controls.conceal();controls.reveal()
         assertSame(channels,s.findFocus())
         c.pause().stop().destroy()
+    }
+    @Test fun atlasComfortableDrawerShowsSevenTallerRows() {
+        val c=Robolectric.buildActivity(HomeActivity::class.java).create();val a=c.get();val s=a.screen
+        s.provider.testMode=true;c.start().resume().visible();load(s);s.theme=Atlas.ID
+        val prefs=a.getSharedPreferences("appearance",0)
+        prefs.edit().putBoolean("atlas_roomy_drawer",true).commit()
+        try {
+            openFixturePlayer(s)
+            key(a,KeyEvent.KEYCODE_DPAD_CENTER);layout(s)
+            val drawer=views(s).filterIsInstance<ChannelOverlay>().single()
+            assertEquals(7,rows(s,"atlas-drawer-row-").size)
+            assertEquals(118,s.findViewWithTag<View>("atlas-drawer-row-0").height)
+            val scene=drawer.parent as Stage;val still=fixtureStill(a)
+            scene.put(still,0,0,1920,1080);drawer.bringToFront()
+            shot(s,"13-channel-drawer-comfortable-tv");scene.removeView(still)
+            repeat(7){key(a,KeyEvent.KEYCODE_DPAD_DOWN)};layout(s)
+            assertEquals("atlas-drawer-row-7",s.findFocus()?.tag)
+        } finally {
+            prefs.edit().remove("atlas_roomy_drawer").commit();c.pause().stop().destroy()
+        }
     }
     @Test @Config(qualifiers="w960dp-h540dp-land-mdpi") fun fullscreenAtlasDockAcceptsPhoneTapAndReveal() {
         val c=Robolectric.buildActivity(HomeActivity::class.java).create();val a=c.get();val s=a.screen
