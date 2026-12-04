@@ -70,6 +70,33 @@ class ProviderUiNavigationTest {
   assertEquals(1,get(p,"seasonOffset"))
   assertTrue(buttons(s).first{it.text=="Season 11"}.hasFocus())
  }
+ @Test fun modernBrowseKeepsFocusAndLivePreviewOnRedraw()=scenario{s,p->
+  s.theme="aurora";s.arabic=true
+  set(p,"snapshot",ProviderSnapshot("Test library",null,
+   (1..16).flatMap{listOf(MediaEntry("$it","قناة $it","c","live"),MediaEntry("$it","فيلم $it","c","movie"))},
+   listOf(MediaCategory("c","فئة","live"),MediaCategory("c","فئة","movie"))))
+  p.browse("live")
+  fun view(tag:String)=s.findViewWithTag<android.view.View>(tag)
+  val preview=view("provider-preview")
+  assertNotNull(preview)
+  assertTrue(view("provider-category-c").requestFocus())
+  p.browse("live")
+  assertSame(preview,view("provider-preview"))
+  assertTrue(view("provider-category-c").hasFocus())
+  val stage=s.getChildAt(0) as ViewGroup
+  val labels=(0 until stage.childCount).mapNotNull{(stage.getChildAt(it) as? TextView)?.text?.toString()}
+  assertTrue(labels.contains("اختر قناة لبدء المشاهدة"))
+  assertFalse(labels.any{it.contains("Hold OK")||it.contains("Select a channel")})
+  p.browse("movie")
+  val movieButtons=buttons(s).filter{(it.tag as? String)?.startsWith("provider-entry-")==true}
+  assertEquals(10,movieButtons.size)
+  assertEquals(movieButtons[4].id,movieButtons[4].nextFocusRightId)
+  assertEquals(movieButtons[5].id,movieButtons[0].nextFocusDownId)
+  assertTrue(movieButtons[8].requestFocus())
+  assertTrue(movieButtons[8].dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)))
+  assertEquals(10,get(p,"offset"))
+  assertTrue((s.findFocus()?.tag as? String)?.startsWith("provider-entry-")==true)
+ }
  @Test fun shorterOfflineSeriesClampsStaleOffset()=scenario{s,p->
   set(p,"episodeList",episodes(2));set(p,"seasonOffset",30);set(p,"episodeOffset",30);render(p)
   assertEquals(0,get(p,"seasonOffset"));assertEquals(0,get(p,"episodeOffset"))

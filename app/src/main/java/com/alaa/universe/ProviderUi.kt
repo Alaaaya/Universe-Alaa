@@ -690,6 +690,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     fun requireConnection():Boolean {if(snapshot!=null)return true;loginDialog();return false}
     private val harak get()=screen.theme=="harak"
     private val atlas get()=screen.theme==Atlas.ID
+    private fun local(en:String, ar:String)=if(harak||atlas||screen.arabic)ar else en
     private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
     private fun reset(){
         channelOverlay=null
@@ -871,16 +872,21 @@ class ProviderUi(private val screen:UniverseScreen) {
         categoryOnlyView=categoryOnly
         if(kind!="live")playback.stop()
         if(atlas){browseAtlas(kind);return}
-        reset();header(if(harak||screen.modern&&screen.arabic)when(kind){"live"->"البث المباشر";"movie"->"الأفلام";else->"المسلسلات"}else if(kind=="live")"Live TV" else if(kind=="movie")"Movies" else "Series")
+        val samePage=stage?.parent===screen && stage?.theme==screen.theme && stage?.tag=="provider-$kind-$categoryOnly"
+        val previousFocus=if(samePage)screen.findFocus()?.tag as? String else null
+        val priorPreview=if(samePage&&kind=="live"&&!categoryOnly)stage?.findViewWithTag<PlayerView>("provider-preview") else null
+        priorPreview?.let{(it.parent as? ViewGroup)?.removeView(it)}
+        reset();stage!!.tag="provider-$kind-$categoryOnly"
+        header(when(kind){"live"->local("Live TV","البث المباشر");"movie"->local("Movies","الأفلام");else->local("Series","المسلسلات")})
         val cats=allCategories()
         val categoryPage=if(harak)8 else 10
         catOffset=catOffset.coerceIn(0,maxOf(0,cats.size-categoryPage))
         val catRows=BrowseIndex.page(cats,catOffset,categoryPage).mapIndexed{i,c->
-            button(if(harak||screen.modern&&screen.arabic)when(c.id){""->"الكل";"favorites"->"المفضلة";"recent"->"المشاهدة الأخيرة";else->c.name}else c.name,if(harak)348 else 30,if(harak)160+i*98 else 160+i*76,if(harak)360 else if(categoryOnly)900 else 430,if(harak)86 else 70){
+            button(when(c.id){""->local(c.name,"الكل");"favorites"->local(c.name,"المفضلة");"recent"->local(c.name,"المشاهدة الأخيرة");else->c.name},if(harak)348 else 30,if(harak)160+i*98 else 160+i*76,if(harak)360 else if(categoryOnly)900 else 430,if(harak)86 else 70){
                 category=c.id;offset=0
                 if(categoryOnly)screen.live() else browse(mode)
                 loadOpenedCategory(c)
-            }.also{v->CategoryIcons.decorate(v);bindMove(v,true,c.id);v.setOnKeyListener{_,key,event->
+            }.also{v->v.tag="provider-category-${c.id}";CategoryIcons.decorate(v);bindMove(v,true,c.id);v.setOnKeyListener{_,key,event->
                 if(event.action!=KeyEvent.ACTION_DOWN)false
                 else if(key==20&&i==categoryPage-1&&catOffset+categoryPage<cats.size){catOffset++;nextCatFocus=categoryPage-1;browse(mode,categoryOnly);true}
                 else if(key==19&&i==0&&catOffset>0){catOffset--;nextCatFocus=0;browse(mode,categoryOnly);true}
@@ -894,12 +900,13 @@ class ProviderUi(private val screen:UniverseScreen) {
                 browse(mode,true)
             }
             text(snapshot?.name.orEmpty(),1070,410,760,90,46f)
-            text(if(moving!=null)"↑ ↓ Move   OK Save   BACK Cancel" else "Choose a category to watch",1070,520,800,65)
-            text("Hold OK for category options",1070,620,760,65)
-            focus(catRows.getOrNull(nextCatFocus?:0));nextCatFocus=null;return
+            text(if(moving!=null)moveHint() else local("Choose a category to watch","اختر فئة للمشاهدة"),1070,520,800,65)
+            text(local("Hold OK for category options","اضغط مطوّلاً على OK لخيارات الفئة"),1070,620,760,65)
+            focus(nextCatFocus?.let{catRows.getOrNull(it)}?:previousFocus?.let{stage!!.findViewWithTag<View>(it)}?:catRows.firstOrNull());nextCatFocus=null;return
         }
         currentList=entries();if(currentList.isNotEmpty())offset=offset.coerceIn(0,currentList.size-1)
         val live=kind=="live";val count=if(live){if(harak)8 else 12} else 10
+        val columns=if(live)1 else 5
         val items=BrowseIndex.page(currentList,offset,count)
         val cards=items.mapIndexed{i,e->
             val x=if(harak){if(live)738 else 738+(i%5)*231}else if(live)490 else 500+(i%5)*274
@@ -913,6 +920,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                     else->screen.movieDetail()
                 }
             }.also{v->
+                v.tag="provider-entry-${e.id}"
                 if(live)bindMove(v,false,e.id)
                 if(!live){
                     text(e.name.take(1),x+14,y+28,w-28,if(harak)220 else 265,60f).apply{gravity=Gravity.CENTER;setTextColor(accent)}
@@ -921,7 +929,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 }
                 v.setOnKeyListener{_,key,event->
                     if(event.action!=KeyEvent.ACTION_DOWN)false
-                    else if(key==20&&i>=items.size-(if(live)1 else 5)&&offset+count<currentList.size){offset+=count;nextCardFocus=i%(if(live)1 else 5);browse(mode);true}
+                    else if(key==20&&i/columns==(items.lastIndex)/columns&&offset+count<currentList.size){offset+=count;nextCardFocus=i%(if(live)1 else 5);browse(mode);true}
                     else if(key==19&&i<(if(live)1 else 5)&&offset>0){offset=maxOf(0,offset-count);nextCardFocus=if(live)count-1 else count-5+i;browse(mode);true}
                     else false
                 }
@@ -930,7 +938,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         catRows.forEach{it.nextFocusRightId=cards.firstOrNull()?.id?:it.id}
         cards.forEachIndexed{i,v->
             v.nextFocusLeftId=if(live||i%5==0)catRows.firstOrNull()?.id?:v.id else cards[i-1].id
-            v.nextFocusRightId=if(live)v.id else cards.getOrNull(i+1)?.id?:v.id
+            v.nextFocusRightId=if(live||i%columns==columns-1)v.id else cards.getOrNull(i+1)?.id?:v.id
             v.nextFocusUpId=cards.getOrNull(i-(if(live)1 else 5))?.id?:v.id
             v.nextFocusDownId=cards.getOrNull(i+(if(live)1 else 5))?.id?:v.id
         }
@@ -939,27 +947,36 @@ class ProviderUi(private val screen:UniverseScreen) {
             val step=if(forward)1 else -1
             if(x<(if(harak)730 else if(categoryOnly)950 else 480)){
                 catOffset=(catOffset+step*categoryPage).coerceIn(0,maxOf(0,cats.size-categoryPage))
-            }else offset=(offset+step*count).coerceIn(0,maxOf(0,currentList.size-count))
+            }else offset=(offset+step*count).coerceIn(0,maxOf(0,((currentList.size-1)/count)*count))
             browse(mode,categoryOnly)
         }
-        if(items.isEmpty())text(if(!indexReady()||listKey() in pendingLists)"Loading…" else "No items in this category",520,380,1000,100,37f)
+        if(items.isEmpty())text(if(!indexReady()||listKey() in pendingLists)local("Loading…","جارٍ التحميل…") else local("No items in this category","لا يوجد محتوى في هذه الفئة"),if(harak)738 else 520,380,if(live)500 else 1000,100,34f)
         if(live){
-            val target=PlayerView(context).apply{useController=false;isFocusable=false}
+            val target=priorPreview?:PlayerView(context).apply{useController=false;isFocusable=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS;tag="provider-preview"}
             val previewX=if(harak)1288 else if(screen.modern)1064 else 990
             val previewWidth=if(harak)588 else if(screen.modern)808 else 882
-            stage!!.put(target,previewX,160,previewWidth,(previewWidth*9+8)/16);playback.attach(target)
-            val title=selected?.takeIf{it.kind=="live"}?.name?:if(screen.modern&&screen.arabic)"اختار قناة" else "Select a channel"
+            val previewHeight=(previewWidth*9+8)/16
+            stage!!.put(target,previewX,160,previewWidth,previewHeight);playback.attach(target)
+            if(playback.entry==null)text(local("Select a channel to start playback","اختر قناة لبدء المشاهدة"),previewX+20,160,previewWidth-40,previewHeight,30f).apply{
+                gravity=Gravity.CENTER;setTextColor(0xffb3c5db.toInt());background=surface(0xff121c2a.toInt())
+            }
+            val title=playback.entry?.name?:local("Live preview","معاينة البث")
             text(title,previewX,if(harak)515 else 680,previewWidth,90,35f)
-            val open=button(if(screen.modern&&screen.arabic)"ملء الشاشة" else "Fullscreen",previewX,if(harak)620 else 800,if(harak)260 else 360,72){if(playback.entry!=null)fullscreen()}
-            val fav=button(if(screen.modern&&screen.arabic)"المفضّلة" else "Favorite",previewX,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
+            val open=button(local("Fullscreen","ملء الشاشة"),previewX,if(harak)620 else 800,if(harak)260 else 360,72){if(playback.entry!=null)fullscreen()}
+            val fav=button(local("Favorite","المفضّلة"),previewX,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
+            open.tag="provider-fullscreen";fav.tag="provider-favorite"
             cards.forEach{it.nextFocusRightId=open.id};open.nextFocusLeftId=cards.firstOrNull()?.id?:open.id
-            statusView=text(if(playback.player==null)"Select a channel to start playback" else "",if(harak)1288 else 990,if(harak)820 else 968,if(harak)588 else 870,50,24f)
+            fav.nextFocusLeftId=open.nextFocusLeftId;fav.nextFocusUpId=open.id
+            statusView=text("",previewX,if(harak)820 else 968,previewWidth,46,23f)
             playback.zap={delta->zap(delta)}
             open.nextFocusDownId=fav.id
         }
-        text(if(moving!=null)"↑ ↓ Move   OK Save   BACK Cancel" else "${if(currentList.isEmpty())0 else offset+1}–${offset+items.size} / ${currentList.size}   Hold OK for options   BACK Home",if(harak)738 else 490,1015,if(harak)1138 else 1380,45,24f)
-        focus(if(nextCatFocus!=null)catRows.getOrNull(nextCatFocus!!) else cards.getOrNull((nextCardFocus?:0).coerceAtMost(cards.lastIndex.coerceAtLeast(0)))?:catRows.firstOrNull());nextCatFocus=null;if(cards.isNotEmpty())nextCardFocus=null
+        val range=if(items.isEmpty())"0 / ${currentList.size}" else "${offset+1}–${offset+items.size} / ${currentList.size}"
+        text(if(moving!=null)moveHint() else "$range   ·   "+local("Hold OK for options   ·   Back","اضغط مطوّلاً على OK للخيارات   ·   رجوع"),if(harak)738 else 490,1015,if(harak)1138 else 1380,45,24f)
+        focus(nextCatFocus?.let{catRows.getOrNull(it)} ?: nextCardFocus?.let{cards.getOrNull(it.coerceAtMost(cards.lastIndex))} ?: previousFocus?.let{stage!!.findViewWithTag<View>(it)} ?: cards.firstOrNull() ?: catRows.firstOrNull())
+        nextCatFocus=null;if(cards.isNotEmpty())nextCardFocus=null
     }
+    private fun moveHint()=local("↑ ↓ Move   OK Save   BACK Cancel","↑ ↓ انقل العنصر   ·   OK حفظ   ·   رجوع إلغاء")
     private fun showQuickSearch(){
         if(!ensureBrowseIndex()){toast("المكتبة لسا عم تتحمّل");return}
         val all=browseIndex?.all.orEmpty()
@@ -1203,17 +1220,21 @@ class ProviderUi(private val screen:UniverseScreen) {
             val metadata=detailsMetadata(e)
             if(metadata.isNotBlank())text(metadata,if(atlas)75 else if(harak)650 else 720,if(atlas)704 else 630,1100,44,25f)
             val point=progressStore().read()?.takeIf{it.kind=="movie" && it.id==e.id}
-            val playLabel=if(point!=null && atlas)"متابعة المشاهدة · ${PlaybackProgressStore.formatTime(point.positionMs)}" else if(harak||atlas)"شاهد الآن" else "Play Movie"
+            val playLabel=if(point!=null)local("Resume · ${PlaybackProgressStore.formatTime(point.positionMs)}","متابعة المشاهدة · ${PlaybackProgressStore.formatTime(point.positionMs)}") else local("Play Movie","شاهد الآن")
             val play=button(playLabel,if(atlas)75 else if(harak)650 else 720,if(harak)670 else 800,if(point!=null&&atlas)470 else 480,90){playChecked(e,point?.positionMs?:0L);fullscreen()}
             if(harak)play.background=Harak.gold()
             val start=if(point!=null&&atlas)button("ابدأ من البداية",560,800,335,90){playChecked(e,0L);fullscreen()} else null
             val fav=button(if(harak||atlas){if(identity(e) in favorites)"إزالة من المفضلة" else "إضافة إلى المفضلة"}else if(identity(e) in favorites)"Remove Favorite" else "Add Favorite",if(atlas&&point!=null)920 else if(atlas)585 else if(harak)1160 else 1230,if(harak)670 else 800,if(atlas&&point!=null)450 else 570,90){if(!favorites.add(identity(e)))favorites.remove(identity(e));saveState();detail(false)}
             play.nextFocusRightId=start?.id?:fav.id;start?.nextFocusLeftId=play.id;start?.nextFocusRightId=fav.id;fav.nextFocusLeftId=start?.id?:play.id;focus(play)
         } else {
-            text(if(atlas)"جارٍ تحميل المواسم والحلقات…" else "Loading seasons and episodes…",if(atlas)75 else 720,220,1100,100,36f)
+            val loading=text(local("Loading seasons and episodes…","جارٍ تحميل المواسم والحلقات…"),if(atlas)75 else 720,220,1100,100,36f)
+            fun showFailure(){
+                loading.text=local("Couldn't load episodes","تعذّر تحميل الحلقات")
+                focus(button(local("Try again","حاول مجدداً"),if(atlas)75 else 720,340,520,80){detail(true)})
+            }
             val id=e.id
             val selectedRepository=repository
-            val load=runCatching{selectedRepository.prepareEpisodes(e)}.getOrNull()?:return
+            val load=runCatching{selectedRepository.prepareEpisodes(e)}.getOrElse{showFailure();return}
             worker.execute{
                 if(closed || detailToken!=detailGeneration)return@execute
                 val cached=runCatching{
@@ -1223,7 +1244,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 val result=runCatching{load()}
                 main.post{if(!closed&&detailToken==detailGeneration&&selected?.id==id&&screen.page=="series-detail"){
                     result.onSuccess{episodeList=it;season=it.firstOrNull()?.season?:0;seasonOffset=0;episodeOffset=0;if(!full)renderEpisodes()}
-                    result.onFailure{if(cached.isEmpty()&&!full)text(if(atlas)"الحلقات غير متاحة. تحقّق من الاتصال وحاول مجدداً." else "Episodes unavailable. Check connection and try again.",if(atlas)75 else 720,340,1100,100,30f)}
+                    result.onFailure{if(cached.isEmpty()&&!full)showFailure()}
                 }}
             }
         }
@@ -1257,7 +1278,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         val seasons=episodeList.map{it.season}.distinct().sorted()
         if(season !in seasons)season=seasons.firstOrNull()?:0
-        if(seasons.isEmpty()){text(if(atlas)"لا توجد حلقات في هذا المصدر" else "No episodes returned by this provider",100,320,1700,100,38f);return}
+        if(seasons.isEmpty()){text(local("No episodes returned by this provider","لا توجد حلقات في هذا المصدر"),if(harak)624 else 100,380,if(harak)1200 else 1700,100,38f);focus(stage!!.findViewWithTag("universe-back"));return}
         val seasonPage=if(harak)5 else 10
         val episodePage=if(harak)6 else 10
         seasonOffset=seasonOffset.coerceIn(0,maxOf(0,seasons.size-seasonPage))
