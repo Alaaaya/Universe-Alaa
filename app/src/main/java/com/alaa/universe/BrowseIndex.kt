@@ -7,6 +7,7 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
     private val groups: Map<Pair<String, String>, List<MediaEntry>>
     val categories = snapshot.categories.filter(categoryAllows).groupBy { it.kind }
     val home: List<MediaEntry>
+    private val live: List<MediaEntry>
     // Computed once on the indexing worker, not by scanning the catalogue on a UI click.
     private val sortData = mutableMapOf<String, Int>()
     private fun noteSortData(entry: MediaEntry) {
@@ -49,11 +50,12 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             groups = all.groupBy { it.kind to it.categoryId }
             home = all.asSequence().filter { it.kind == "movie" || it.kind == "series" }.take(6).toList()
         }
+        live = indexLive(kinds["live"].orEmpty())
     }
     fun count(kind: String) = kinds[kind].orEmpty().size
     fun select(kind: String, category: String, favorites: Set<String>, recents: Set<String>): List<MediaEntry> =
         when(category) {
-            "" -> kinds[kind].orEmpty()
+            "" -> if(kind=="live")live else kinds[kind].orEmpty()
             "favorites", "recent" -> {
                 val ids = if(category == "favorites") favorites else recents
                 if (ids.isEmpty()) emptyList() else kinds[kind].orEmpty().filter { it.kind+":"+it.id in ids }
@@ -61,11 +63,18 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             else -> groups[kind to category].orEmpty()
         }
     companion object {
+        fun indexLive(list:List<MediaEntry>):List<MediaEntry> =
+            if(list.isEmpty() || list is IndexedLiveList) list else IndexedLiveList(list)
+        fun positionOf(list:List<MediaEntry>, id:String?):Int = when {
+            id==null -> -1
+            list is IndexedLiveList -> list.position(id)
+            else -> list.indexOfFirst { it.id==id }
+        }
         fun <T> page(list: List<T>, offset: Int, count: Int): List<T> {
             val start = offset.coerceIn(0, list.size)
             return list.subList(start, (start + count).coerceAtMost(list.size))
         }
-        fun isPacked(values: List<MediaEntry>) = values is PackedM3uEntries || values is EntryPositions
+        fun isPacked(values: List<MediaEntry>): Boolean = values is PackedM3uEntries || values is EntryPositions || (values is IndexedLiveList && isPacked(values.source))
         fun orderedPacked(values: List<MediaEntry>, preferred: List<String>): List<MediaEntry> {
             // Preserve the old order: first occurrence fixes position, last supplies the entry.
             // Store only IDs and primitive positions, not decoded rows for the entire catalogue.
@@ -100,4 +109,13 @@ private class EntryPositions(private val source: List<MediaEntry>, private val p
         if (index !in 0 until size) throw IndexOutOfBoundsException()
         return source[positions[index]]
     }
+}
+
+private class IndexedLiveList(val source:List<MediaEntry>):AbstractList<MediaEntry>(),java.util.RandomAccess {
+    private val lookup=HashMap<String,Int>().apply {
+        source.forEachIndexed { i, entry -> if(!containsKey(entry.id)) put(entry.id,i) }
+    }
+    override val size get()=source.size
+    override fun get(index:Int)=source[index]
+    fun position(id:String)=lookup[id]?:-1
 }

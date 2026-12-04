@@ -462,12 +462,18 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         fun summary():String {
             if(!ar||testMode)return if(phone)panelSummary().replace("\n","  ·  ") else panelSummary()
-            val state=when(panel.status){"Waiting for activation"->"بانتظار التفعيل";"Connecting playlist"->"جاري تحميل القائمة";"Active"->"مفعّل";"Subscription expired"->"انتهى الاشتراك";"Subscription unavailable"->"الاشتراك غير متاح";else->"جاري التحديث"}
+            val state=when(panel.status){"Waiting for activation"->"بانتظار التفعيل";"Connect to the internet to restore pairing"->"اتصل بالإنترنت لاستعادة الربط";"Connecting playlist"->"جاري تحميل القائمة";"Active"->"مفعّل";"Subscription expired"->"انتهى الاشتراك";"Subscription unavailable"->"الاشتراك غير متاح";else->"جاري التحديث"}
             return "رمز الجهاز  "+panel.code.ifBlank{"…"}+"  ·  "+state
         }
         val deviceStatus=PremiumDialogs.text(context,summary(),if(phone)12f else 13f).apply{if(phone){setPadding(0,0,0,0);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}}
         device.addView(deviceStatus,LinearLayout.LayoutParams(0,-2,1f))
-        val copyBtn=PremiumDialogs.button(context,L("Copy","نسخ")){(context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Device code",if(testMode)"" else panel.code));toast(L("Device code copied","تم نسخ رمز الجهاز"))}
+        val copyBtn=PremiumDialogs.button(context,L("Copy","نسخ")) copy@{
+            val code=if(testMode) "" else panel.code
+            if(code.isBlank()){toast(L("Device code unavailable","رمز الجهاز غير متاح بعد"));return@copy}
+            (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Device code",code))
+            toast(L("Device code copied","تم نسخ رمز الجهاز"))
+        }
         if(phone){copyBtn.minimumHeight=0;copyBtn.minHeight=0;copyBtn.textSize=12f;copyBtn.setPadding(PremiumDialogs.dp(context,12),0,PremiumDialogs.dp(context,12),0);device.addView(copyBtn,LinearLayout.LayoutParams(-2,PremiumDialogs.dp(context,32)))}else device.addView(copyBtn)
         root.addView(device)
         root.addView(PremiumDialogs.text(context,L("Playlist source","مصدر القنوات"),14f).apply{
@@ -698,7 +704,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
     private fun text(s:String,x:Int,y:Int,w:Int,h:Int,size:Float=28f):TextView{
         if(atlas)return Atlas.label(stage!!,s,x,y,w,h,size,right=false)
-        val v=TextView(context).apply{text=s;setTextColor(Color.WHITE);gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false;layoutDirection=View.LAYOUT_DIRECTION_LTR}
+        val v=TextView(context).apply{text=s;setTextColor(Color.WHITE);gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}
         if(harak){v.typeface=Harak.font(context);v.setTextColor(Harak.FG);v.gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         stage!!.put(v,x,y,w,h,size);return v
     }
@@ -814,6 +820,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val serial=indexSerial
         val work={
             val values=index.select(key.kind,key.category,fav,recent)
+            val orderedValues=
             if(BrowseIndex.isPacked(values))BrowseIndex.orderedPacked(values,key.draft?:mediaOrder.saved(scope))
             else if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
             else {
@@ -821,6 +828,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 val ids=key.draft?.let{MediaOrder.merge(it,available)}?:mediaOrder.ids(scope,available)
                 BrowseIndex.ordered(values,ids)
             }
+            if(key.kind=="live")BrowseIndex.indexLive(orderedValues) else orderedValues
         }
         val install:(List<MediaEntry>)->Unit={list->
             if(serial==indexSerial){
@@ -1170,8 +1178,9 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(!ensureBrowseIndex())return
         val list=if(currentList.isEmpty())browseIndex!!.select("live","",emptySet(),emptySet()) else currentList
         if(list.isEmpty())return
-        val at=list.indexOfFirst{it.id==playback.entry?.id}
-        selected=list[Math.floorMod(at+delta,list.size)]
+        val at=BrowseIndex.positionOf(list,playback.entry?.id)
+        val next=if(at<0) { if(delta<0)list.lastIndex else 0 } else Math.floorMod(at+delta,list.size)
+        selected=list[next]
         selected?.let{playChecked(it);recents.add(identity(it));saveState()}
         if(full){
             fullscreen()
@@ -1299,7 +1308,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         stage!!.put(target,0,0,1920,1080);playback.attach(target)
         val parent=selected?.takeIf{it.kind=="series" && item.kind=="episode"}
         val categoryName=snapshot?.categories?.firstOrNull{it.kind==item.kind && it.id==item.categoryId}?.name.orEmpty()
-        val episodeIndex=episodeList.filter{it.season==item.season}.indexOfFirst{it.id==item.id}
+        val episodeIndex=if(item.kind=="episode") episodeList.asSequence().filter{it.season==item.season}.indexOfFirst{it.id==item.id} else -1
         val subtitle=when(item.kind){
             "live"->categoryName.ifBlank{if(atlas)"بث مباشر" else "Live TV"}
             "episode"->listOfNotNull(parent?.name, "S${item.season}"+if(episodeIndex>=0)"E${episodeIndex+1}" else "", if(atlas)"حلقة" else "Episode").joinToString(" · ")
@@ -1349,7 +1358,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         val overlay=ChannelOverlay(context,channels,playback.entry?.id.orEmpty(),accent,{entry->
             closeChannelList();selected=entry;playChecked(entry);recents.add(identity(entry));saveState()
             fullscreen();fullscreenControls?.conceal()
-        },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null)
+        },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null,
+            roomy=atlas&&DrawerAppearance.roomy(context))
         channelOverlay=overlay
         stage!!.put(overlay,0,0,1920,1080)
     }

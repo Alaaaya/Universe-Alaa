@@ -19,6 +19,15 @@ public final class PanelClient {
     private final Listener listener;
     private JSONObject state;
     private boolean freshDelivery;
+    private long nextRecovery;
+    private int recoveryAttempts;
+    private static final class RecoveryUnavailable extends Exception {}
+    private RecoveryUnavailable postponeRecovery(JSONObject reply) {
+        long delay=1000L*(1L<<Math.min(++recoveryAttempts,8));
+        long hint=reply==null?0:Math.min(86400L,Math.max(0L,reply.optLong("retry_after",0)))*1000L;
+        nextRecovery=clock.now()+Math.max(delay,hint)+random.nextInt(1001);
+        return new RecoveryUnavailable();
+    }
     public synchronized boolean isFreshDelivery() { return freshDelivery; }
     public PanelClient(Store store, Transport transport, Clock clock, SecureRandom random, Listener listener) {
         this.store=store; this.transport=transport; this.clock=clock; this.random=random; this.listener=listener;
@@ -39,26 +48,29 @@ public final class PanelClient {
     private void load() throws Exception {
         if(state!=null) return;
         String raw=store.read();
+        JSONObject candidate;
         if(raw==null) {
-            state=fresh();
             StablePanelIdentity stable=store.stableIdentity();
+            if(stable!=null && clock.now()<nextRecovery) throw new RecoveryUnavailable();
+            candidate=fresh();
             if(stable!=null) {
-                // Resolve a legacy installation BEFORE registering anything new. Network
-                // errors deliberately fail closed; an outage must not orphan its playlist.
                 JSONObject recovered;
                 try { recovered=transport.call("recover_device_v1",new JSONObject()
                     .put("p_recovery_code",stable.code).put("p_recovery_token",stable.token));
-                } catch(Exception unavailable) { state=null;throw unavailable; }
+                } catch(Exception unavailable) { throw postponeRecovery(null); }
                 String status=recovered.optString("status");
-                if("recovered".equals(status) && "universe".equals(recovered.optString("app_type"))) {
-                    state.put("code",recovered.getString("device_code")).put("recoveryBound",true);
-                } else if(!"not_found".equals(status)) { state=null;throw new Exception("recovery_unavailable"); }
+                if("recovered".equals(status) && "universe".equals(recovered.optString("app_type"))
+                    && recovered.optString("device_code").matches("[0-9A-F]{12}")) {
+                    candidate.put("code",recovered.getString("device_code")).put("recoveryBound",true);
+                } else if(!"not_found".equals(status)) { throw postponeRecovery(recovered); }
             }
-        } else state=new JSONObject(raw);
-        if(!state.getString("code").matches("[0-9A-F]{12}") ||
-           !state.getString("token").matches("[0-9a-f]{64}") ||
-           !state.has("everActive") || !state.has("pendingProof")) { state=null; throw new Exception("identity"); }
-        if(raw==null) save(); // Persist complete identity BEFORE any network.
+        } else candidate=new JSONObject(raw);
+        if(!candidate.getString("code").matches("[0-9A-F]{12}") ||
+           !candidate.getString("token").matches("[0-9a-f]{64}") ||
+           !candidate.has("everActive") || !candidate.has("pendingProof")) throw new Exception("identity");
+        if(raw==null) store.write(candidate.toString()); // Nothing is exposed before durable storage.
+        state=candidate;
+        recoveryAttempts=0;nextRecovery=0;
     }
     /** Display code only. Never expose token through UI/logging. */
     public synchronized String displayCode() throws Exception { load(); return state.getString("code"); }
@@ -167,6 +179,8 @@ public final class PanelClient {
                     state.put("pendingProof",false); stop(status); resetBackoff(interval); return;
                 default: stop("pairing_required"); defer(null);
             }
+        } catch(RecoveryUnavailable unavailable) {
+            listener.onStopped("recovery_unavailable");
         } catch(Exception ignored) {
             try { if(state!=null) defer(null); } catch(Exception alsoIgnored) {}
             // A temporary network failure does not revoke a valid offline lease.
@@ -190,7 +204,7 @@ public final class PanelClient {
     /** No network and no callback with credentials. Called by foreground playback lease timer. */
     public synchronized boolean enforceLease() {
         try {
-            load();
+            if(state==null)return false;
             JSONObject cache=state.optJSONObject("cache");
             long age=clock.now()-state.optLong("cachedAt");
             if(cache!=null && !state.has("blocked") && age>=0 && age<86400000L && notExpired(cache,clock.now())) return true;

@@ -73,7 +73,7 @@ class Stage(context: Context): ViewGroup(context) {
             back.bringToFront()
             val rows=slots.keys.filter{it!==back&&it.isFocusable&&it.visibility==View.VISIBLE}
             val top=rows.minOfOrNull{it.top}
-            rows.filter{it.top==top}.forEach{it.nextFocusUpId=back.id}
+            rows.filter{it.top==top && it.nextFocusUpId==View.NO_ID}.forEach{it.nextFocusUpId=back.id}
             if(back.nextFocusDownId==View.NO_ID)back.nextFocusDownId=rows.firstOrNull{it.top==top}?.id?:back.id
         }
     }
@@ -108,7 +108,10 @@ class Stage(context: Context): ViewGroup(context) {
             bitmap=renderBackground(theme,waves)
             cachedBackground=bitmap;cachedBackgroundKey=key;backgroundRenderCount++
         }
-        c.drawBitmap(bitmap,null,Rect(0,0,width,height),backgroundPaint)
+        val scale=minOf(width/1920f,height/1080f)
+        val dw=1920*scale;val dh=1080*scale
+        c.drawColor(if(theme=="royal")0xff061d55.toInt() else if(theme=="gold")0xff100f0a.toInt() else 0xff020b18.toInt())
+        c.drawBitmap(bitmap,null,RectF((width-dw)/2,(height-dh)/2,(width+dw)/2,(height+dh)/2),backgroundPaint)
     }
     private fun renderBackground(theme:String,waves:Boolean):Bitmap {
         val bitmap=Bitmap.createBitmap(960,540,Bitmap.Config.ARGB_8888)

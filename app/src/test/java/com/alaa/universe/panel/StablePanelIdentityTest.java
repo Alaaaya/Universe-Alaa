@@ -30,7 +30,15 @@ public class StablePanelIdentityTest {
  }
  @Test public void failedRecoveryNeverPersistsOrRegisters() throws Exception {
   Memory m=new Memory();int[] calls={0};PanelClient c=client(m,(f,r)->{assertEquals("recover_device_v1",f);calls[0]++;throw new java.io.IOException();});
-  c.open();c.open();assertNull(m.value);assertEquals(2,calls[0]);
+  c.open();c.open();assertNull(m.value);assertEquals(1,calls[0]);
+ }
+ @Test public void malformedRecoveryDoesNotLeakAnInMemoryPairing() throws Exception {
+  Memory m=new Memory();int[] calls={0};long[] now={1000000L};
+  PanelClient c=new PanelClient(m,(f,r)->{assertEquals("recover_device_v1",f);calls[0]++;return new JSONObject().put("status","recovered").put("app_type","universe").put("device_code","invalid");},()->now[0],new SecureRandom(),new PanelClient.Listener(){public void onConfig(JSONObject value){fail();}public void onStopped(String reason){assertEquals("recovery_unavailable",reason);}});
+  c.open(); assertNull(m.value);
+  try { c.displayCode(); fail(); } catch(Exception expected) {}
+  assertFalse(c.enforceLease());assertEquals(1,calls[0]);
+  now[0]+=10000;c.open();assertEquals(2,calls[0]);assertNull(m.value);
  }
  @Test public void rejectsInvalidId() throws Exception {
   for(String id:new String[]{"0000000000000000","9774d56d682e549c","",null}) {try{StablePanelIdentity.fromAndroidId(id);fail();}catch(IllegalArgumentException expected){}}

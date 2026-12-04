@@ -8,6 +8,26 @@ class BrowseIndexTest {
         (0 until 9175).map{MediaEntry("$it","Channel $it","${it%20}","live")}+
             (0 until 10).map{MediaEntry("m$it","Movie $it","0","movie")},
         (0 until 20).map{MediaCategory("$it","Group $it","live")})
+    @Test fun indexedChannelLookupNeverRereadsRowsAndKeepsFirstDuplicate() {
+        var reads=0
+        val rows=object:AbstractList<MediaEntry>() {
+            override val size=100_000
+            override fun get(index:Int):MediaEntry {
+                reads++
+                val id=if(index==size-1) "1" else "$index"
+                return MediaEntry(id,"Channel $index","0","live")
+            }
+        }
+        val indexed=BrowseIndex.indexLive(rows)
+        assertEquals(rows.size,reads)
+        repeat(1000) {
+            assertEquals(1,BrowseIndex.positionOf(indexed,"1"))
+            assertEquals(99_998,BrowseIndex.positionOf(indexed,"99998"))
+            assertEquals(-1,BrowseIndex.positionOf(indexed,"missing"))
+        }
+        assertEquals(rows.size,reads)
+    }
+
     @Test fun indexFiltersOnceAndOrdinaryPagesNeverRescanCatalogue() {
         var visibilityChecks=0
         val index=BrowseIndex(snapshot(),{visibilityChecks++;it.categoryId!="19"})

@@ -51,7 +51,7 @@ internal class PanelIntegration(
             network.execute {
                 try {
                     if(!closed) {
-                        runCatching { code=client.displayCode() }
+                        code=runCatching { client.displayCode() }.getOrDefault("")
                         client.open(interval)
                     }
                 } finally { polling.set(false) }
@@ -167,9 +167,10 @@ internal class PanelIntegration(
             ++generation;configKey=null;rejectedPlaylistKey=null;retryRejectedPlaylist=false;loading=false;wallDeadline=0;elapsedDeadline=0
             val wasOwned=ownsProvider;ownsProvider=false;configuredLogin=null
             if(wasOwned)observedRemote=null
-            status=when(reason){"pending"->"Waiting for activation";"expired","cache_expired"->"Subscription expired";else->"Subscription unavailable"}
-            // Also removes panel remnants on startup, even when no lease was restored.
-            runCatching{repository.clear()}
+            status=when(reason){"pending"->"Waiting for activation";"recovery_unavailable"->"Connect to the internet to restore pairing";"expired","cache_expired"->"Subscription expired";else->"Subscription unavailable"}
+            // A transient recovery failure cannot grant playback or erase the stored catalogue.
+            // Explicit denials and expired leases still remove the panel-only cache.
+            if(reason!="recovery_unavailable")runCatching{repository.clear()}
             val ticket=generation
             main.execute { synchronized(lock) {
                 if(ticket==generation&&!closed) {

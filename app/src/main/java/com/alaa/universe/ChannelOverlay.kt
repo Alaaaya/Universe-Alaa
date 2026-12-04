@@ -9,14 +9,15 @@ import android.widget.*
 class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,private val playing:String,
                      private val accent:Int,private val choose:(MediaEntry)->Unit,
                      private val close:()->Unit,
-                     private val atlasLogo:((MediaEntry,ImageView)->Unit)?=null):FrameLayout(context) {
+                     private val atlasLogo:((MediaEntry,ImageView)->Unit)?=null,
+                     private val roomy:Boolean=false):FrameLayout(context) {
     private val stage=Stage(context).apply{transparent=true}
-    private var at=channels.indexOfFirst{it.id==playing}.coerceAtLeast(0)
+    private var at=BrowseIndex.positionOf(channels,playing).coerceAtLeast(0)
     private var releasedKey:Int?=null
     private val gold=0xffe9bd70.toInt()
     private val white=0xfff7f1e7.toInt()
     private val divider=0xff494137.toInt()
-    private val atlasPage=10
+    private val atlasPage=if(roomy)7 else 10
     private var atlasStart=(at-4).coerceIn(0,(channels.size-atlasPage).coerceAtLeast(0))
     init {addView(stage,LayoutParams(-1,-1));render()}
     private fun render(){
@@ -39,7 +40,7 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         // Use the available vertical space and a wider cinema drawer, while keeping
         // the same ten-row window so 9,000-channel lists stay bounded and responsive.
         val panelX=30;val panelY=22;val panelW=720;val panelH=1036
-        val rowX=49;val rowW=682;val rowH=88;val rowStep=92;val rowTop=111
+        val rowX=49;val rowW=682;val rowH=if(roomy)118 else 88;val rowStep=if(roomy)129 else 92;val rowTop=111
         Atlas.block(stage,panelX,panelY,panelW,panelH,0xed161416.toInt(),24f,divider)
         val back=BackButton.add(stage,gold,close)
         stage.place(back,44,32,55,55)
@@ -57,7 +58,7 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
             val number=(index+1).toString().padStart(2,'0')
             val y=rowTop+i*rowStep
             val onAir=entry.id==playing
-            val row=Atlas.label(stage,entry.name,rowX,y,rowW,rowH,29f,white,true,right=false).apply {
+            val row=Atlas.label(stage,entry.name,rowX,y,rowW,rowH,if(roomy)35f else 29f,white,true,right=false).apply {
                 id=View.generateViewId();tag="atlas-drawer-row-$index"
                 contentDescription="$number، ${entry.name}"
                 isFocusable=true;isFocusableInTouchMode=true;isClickable=true
@@ -80,11 +81,11 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                 addOnLayoutChangeListener { v,_,t,_,b,_,ot,_,ob -> if(b-t!=ob-ot){val pad=(b-t)/9;v.setPadding(pad,pad,pad,pad)} }
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            stage.put(logo,137,y+15,58,58);bindLogo(entry,logo)
-            Atlas.block(stage,205,y+17,1,54,divider)
+            stage.put(logo,137,y+(rowH-58)/2,58,58);bindLogo(entry,logo)
+            Atlas.block(stage,205,y+(rowH-54)/2,1,54,divider)
             if(onAir){
                 // Indicates the current channel, not measured signal strength.
-                listOf(12,19,27,36).forEachIndexed{bar,height->Atlas.block(stage,682+bar*10,y+72-height,5,height,gold,2f)}
+                listOf(12,19,27,36).forEachIndexed{bar,height->Atlas.block(stage,682+bar*10,y+(rowH+56)/2-height,5,height,gold,2f)}
             }
             if(i<atlasPage-1)Atlas.block(stage,58,y+rowH+1,663,1,divider)
             if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
@@ -106,14 +107,14 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         }
         if(e.action==KeyEvent.ACTION_UP){
             if(releasedKey==e.keyCode){releasedKey=null;return true}
-            if(ok){if(!e.isCanceled){if(findFocus()?.contentDescription=="Back")close() else channels.getOrNull(at)?.let(choose)};return true}
+            if(ok){if(!e.isCanceled){if(findFocus()?.tag=="universe-back")close() else channels.getOrNull(at)?.let(choose)};return true}
             return true
         }
         if(e.action!=KeyEvent.ACTION_DOWN)return true
         if(e.keyCode==KeyEvent.KEYCODE_DPAD_UP||e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN){
             releasedKey=e.keyCode
             if(e.keyCode==KeyEvent.KEYCODE_DPAD_UP&&at==0){stage.findViewWithTag<View>("universe-back").requestFocus()}
-            else if(findFocus()?.contentDescription=="Back"){if(atlasLogo==null)render() else selectAtlas(at)}
+            else if(findFocus()?.tag=="universe-back"){if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN){if(atlasLogo==null)render() else selectAtlas(at)}}
             else if(atlasLogo!=null) selectAtlas(Math.floorMod(at+if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,channels.size.coerceAtLeast(1)))
             else {at=Math.floorMod(at+if(e.keyCode==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,channels.size.coerceAtLeast(1));render()}
         }
@@ -130,4 +131,9 @@ object BackButton {
         }
         stage.put(v,24,24,74,74);return v
     }
+}
+
+internal object DrawerAppearance {
+    fun roomy(context:Context)=context.getSharedPreferences("appearance",0).getBoolean("atlas_roomy_drawer",false)
+    fun toggle(context:Context){context.getSharedPreferences("appearance",0).edit().putBoolean("atlas_roomy_drawer",!roomy(context)).apply()}
 }

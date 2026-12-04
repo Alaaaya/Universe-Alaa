@@ -227,27 +227,28 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }
-    private fun atlasSettings(){
+    private fun atlasSettings(focusDrawer:Boolean=false){
         val back=BackButton.add(stage,Atlas.mint){back()}
         Atlas.heading(stage,"الإعدادات","خصّص المظهر وأدر مكتبة المشاهدة")
         Atlas.section(stage,"المظهر",1020,187,846,60)
         Atlas.section(stage,"المصدر والتطبيق",54,187,908,60)
         Atlas.block(stage,1007,251,872,740,Atlas.panel,25f,Atlas.line)
-        Atlas.block(stage,41,251,934,337,Atlas.panel,25f,Atlas.line)
-        Atlas.block(stage,54,628,908,333,Atlas.panel,28f,Atlas.line)
+        Atlas.block(stage,41,251,934,414,Atlas.panel,25f,Atlas.line)
+        Atlas.block(stage,54,690,908,270,Atlas.panel,28f,Atlas.line)
         val prayerActive=homeTheme=="prayer"
-        Atlas.chip(stage,if(prayerActive)"PRAYER" else "ATLAS",84,660,138,43)
-        Atlas.icon(stage,R.drawable.ic_settings,847,675,58)
-        Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",255,668,555,68,50f,Atlas.fg,true)
-        Atlas.label(stage,"الثيم النشط",190,739,620,48,29f,Atlas.mint,true)
-        Atlas.label(stage,"واجهة عربية للريموت واللمس",166,843,733,55,31f,Atlas.muted)
+        Atlas.chip(stage,if(prayerActive)"PRAYER" else "ATLAS",84,713,138,43)
+        Atlas.icon(stage,R.drawable.ic_settings,847,723,58)
+        Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",255,717,555,68,50f,Atlas.fg,true)
+        Atlas.label(stage,"الثيم النشط",190,788,620,48,29f,Atlas.mint,true)
+        Atlas.label(stage,"واجهة عربية للريموت واللمس",166,869,733,55,31f,Atlas.muted)
         val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas").mapIndexed{i,title->
             Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==if(prayerActive)1 else 3){selectAppearance(i)}
         }
         val tools=listOf(
             Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,86,34f){provider.loginDialog()},
             Atlas.row(stage,"تحديث المكتبة",54,370,908,86,34f){provider.refresh()},
-            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,473,908,86,34f){(context as? HomeActivity)?.updater?.check()}
+            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,473,908,86,34f){(context as? HomeActivity)?.updater?.check()},
+            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",54,566,908,86,34f){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
         )
         Atlas.vertical(themes);Atlas.vertical(tools)
         themes.forEachIndexed{i,v->v.nextFocusLeftId=tools[i.coerceAtMost(tools.lastIndex)].id}
@@ -263,7 +264,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             }
         }
         back.nextFocusDownId=themes.first().id;back.nextFocusRightId=tools.first().id
-        focus(themes[if(prayerActive)1 else 3])
+        focus(if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
     }
     private fun daysLeft()=provider.snapshot?.let{it.expires?.let{_->it.daysLeft(System.currentTimeMillis()).toString()}?:"Unlimited / unknown"}?:"—"
     fun categories() {

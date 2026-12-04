@@ -13,6 +13,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[28])
 class StagePerformanceTest {
+    @Test fun backDefaultDoesNotOverwriteExplicitUpTarget() {
+        val context=Robolectric.buildActivity(HomeActivity::class.java).create().get()
+        val stage=Stage(context)
+        fun target()=View(context).apply { id=View.generateViewId(); isFocusable=true }
+        val back=target().apply { tag="universe-back" }
+        val linked=target()
+        val ordinary=target()
+        val other=target()
+        linked.nextFocusUpId=other.id
+        stage.put(back,20,10,60,60)
+        stage.put(linked,120,130,60,60)
+        stage.put(ordinary,220,130,60,60)
+        stage.put(other,320,230,60,60)
+        stage.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(540,View.MeasureSpec.EXACTLY))
+        stage.layout(0,0,960,540)
+        assertEquals(other.id,linked.nextFocusUpId)
+        assertEquals(back.id,ordinary.nextFocusUpId)
+    }
+
     @Test fun staticThemeBackgroundIsRasterizedOnceUntilItsStyleChanges() {
         val context=Robolectric.buildActivity(HomeActivity::class.java).create().get()
         val stage=Stage(context).apply{theme="gold";waves=true}
