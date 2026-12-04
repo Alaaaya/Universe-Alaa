@@ -68,4 +68,33 @@ class BrowseIndexTest {
         assertFalse(index.all.any{it.categoryId=="1"})
         assertFalse(index.categories["live"]!!.any{it.id=="1"})
     }
+    @Test fun sortAvailabilityTracksVisibleKindsWithoutRescanning() {
+        val entries = listOf(
+            MediaEntry("l", "Live", "visible", "live", viewCount=100),
+            MediaEntry("m1", "Movie", "visible", "movie", releaseYear=2020),
+            MediaEntry("m2", "Hidden movie", "hidden", "movie", viewCount=2),
+            MediaEntry("s", "Series", "visible", "series", addedTimestamp=42),
+            MediaEntry("e", "Episode", "visible", "episode", viewCount=10)
+        )
+        val index = BrowseIndex(ProviderSnapshot("test",null,entries,emptyList()), { it.categoryId != "hidden" })
+        repeat(1000) {
+            assertTrue(index.hasSortData("movie", "year"))
+            assertFalse(index.hasSortData("movie", "popular"))
+            assertFalse(index.hasSortData("movie", "newest"))
+            assertTrue(index.hasSortData("series", "newest"))
+            assertFalse(index.hasSortData("series", "year"))
+            assertFalse(index.hasSortData("episode", "popular"))
+            assertFalse(index.hasSortData("movie", "unknown"))
+        }
+    }
+    @Test fun packedPlaylistWithoutMetadataDoesNotOfferMetadataSorting() {
+        val builder=PackedM3uEntries.Builder()
+        repeat(100_000) { builder.add("$it", "Channel $it", "1", "live", "", "https://example.com/$it") }
+        builder.add("m", "Movie", "2", "movie", "", "https://example.com/m")
+        val index=BrowseIndex(ProviderSnapshot("packed",null,builder.finish(),emptyList()), { true })
+        assertFalse(index.hasSortData("movie", "year"))
+        assertFalse(index.hasSortData("movie", "newest"))
+        assertFalse(index.hasSortData("movie", "popular"))
+        assertEquals(100_000,index.count("live"))
+    }
 }

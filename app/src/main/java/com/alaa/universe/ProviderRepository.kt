@@ -13,7 +13,7 @@ import java.security.MessageDigest
 data class ProviderLogin(val name: String, val server: String, val username: String = "", val password: String = "", val m3uUrl: String = "", val allowHttp: Boolean = false) {
     override fun toString() = "ProviderLogin(redacted)"
 }
-data class MediaEntry(val id: String, val name: String, val categoryId: String, val kind: String, val icon: String = "", val extension: String = "mp4", val directUrl: String = "", val season: Int = 0, val plot: String = "", val categoryIds: Set<String> = setOf(categoryId), val releaseYear: Int? = null, val addedTimestamp: Long? = null, val viewCount: Long? = null, val rating: Double? = null, val durationSeconds: Long? = null) {
+data class MediaEntry(val id: String, val name: String, val categoryId: String, val kind: String, val icon: String = "", val extension: String = "mp4", val directUrl: String = "", val season: Int = 0, val plot: String = "", val categoryIds: Set<String> = setOf(categoryId), val releaseYear: Int? = null, val addedTimestamp: Long? = null, val viewCount: Long? = null, val rating: Double? = null, val durationSeconds: Long? = null, val parentSeriesId: String = "", val episodeNumber: Int? = null) {
     override fun toString() = "MediaEntry(redacted)"
 }
 data class MediaCategory(val id: String, val name: String, val kind: String)
@@ -36,13 +36,15 @@ private fun entryJson(e: MediaEntry) = JSONObject().put("id", e.id).put("name", 
     .put("kind", e.kind).put("icon", e.icon).put("extension", e.extension).put("directUrl", e.directUrl).put("season", e.season).put("plot", e.plot).put("categoryIds", JSONArray(e.categoryIds.toList()))
     .put("releaseYear",e.releaseYear?:JSONObject.NULL).put("addedTimestamp",e.addedTimestamp?:JSONObject.NULL).put("viewCount",e.viewCount?:JSONObject.NULL)
     .put("rating",e.rating?:JSONObject.NULL).put("durationSeconds",e.durationSeconds?:JSONObject.NULL)
+    .put("parentSeriesId", e.parentSeriesId).put("episodeNumber", e.episodeNumber ?: JSONObject.NULL)
 private fun entryFromJson(j: JSONObject) = MediaEntry(j.getString("id"), j.getString("name"), j.getString("categoryId"), j.getString("kind"),
     j.optString("icon"), j.optString("extension", "mp4"), j.optString("directUrl"), j.optInt("season"), j.optString("plot"), j.optJSONArray("categoryIds")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf(j.getString("categoryId")),
     j.optInt("releaseYear").takeIf{j.has("releaseYear")&&!j.isNull("releaseYear")},
     j.optLong("addedTimestamp").takeIf{j.has("addedTimestamp")&&!j.isNull("addedTimestamp")},
     j.optLong("viewCount").takeIf{j.has("viewCount")&&!j.isNull("viewCount")},
     j.optDouble("rating").takeIf{j.has("rating")&&!j.isNull("rating")},
-    j.optLong("durationSeconds").takeIf{j.has("durationSeconds")&&!j.isNull("durationSeconds")})
+    j.optLong("durationSeconds").takeIf{j.has("durationSeconds")&&!j.isNull("durationSeconds")}, j.optString("parentSeriesId"),
+    j.optInt("episodeNumber").takeIf { j.has("episodeNumber") && !j.isNull("episodeNumber") })
 
 /** Blocking API. Call on an IO worker, never the Android main thread. No network response is logged. */
 class ProviderRepository internal constructor(private val vault: CredentialVault, private val testFetch: ((String) -> String)? = null) {
@@ -51,7 +53,8 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     @Volatile internal var progress:String="Ready"; private set
     @Volatile private var operationDeadline=Long.MAX_VALUE
     internal fun cancelConnect() { operationDeadline=0L }
-    private fun checkDeadline() { if(System.nanoTime()>operationDeadline) throw ProviderFailure("Connection timed out after 90 seconds. Please retry.") }
+    @Volatile private var operationTimeoutSeconds=90L
+    private fun checkDeadline() { if(System.nanoTime()>operationDeadline) throw ProviderFailure("Connection timed out after $operationTimeoutSeconds seconds. Please retry.") }
 
     // UI indexes are valid only for this exact visibility epoch. Changes invalidate before IO.
     @Volatile internal var visibilityRevision = 0L; private set
@@ -139,18 +142,44 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         ensureLoaded()
         if (activeSnapshot == null) manifest?.let { state ->
             activeSnapshot = if (state.has("snapshot")) ProviderSnapshot.fromJson(state.getJSONObject("snapshot")) else {
-                val entries = ArrayList<MediaEntry>()
-                for (chunk in objects(state.getJSONArray("chunks"))) {
-                    val plaintext = vault.read(chunk.getString("file")) ?: error("Missing catalogue chunk.")
-                    JsonReader(java.io.StringReader(plaintext)).use { reader ->
-                        readCachedEntries(reader) { entries.add(it) }
+                val entries: List<MediaEntry> = if (state.optString("format") == "m3u-packed-1") {
+                    var retained = 0L
+                    val blocks = ArrayList<PackedM3uEntries.Block>()
+                    for (row in objects(state.getJSONArray("chunks"))) {
+                        val bytes = vault.readBytes(row.getString("file")) ?: error("Missing catalogue chunk.")
+                        java.io.DataInputStream(bytes.inputStream()).use { input ->
+                            while (input.available() > 0) {
+                                val count = input.readInt()
+                                val length = input.readInt()
+                                check(length in 1..input.available())
+                                retained += length
+                                PackedM3uEntries.checkBudget(retained)
+                                val block = PackedM3uEntries.Block(count, ByteArray(length).also { input.readFully(it) })
+                                PackedM3uEntries.checkBlock(block)
+                                blocks.add(block)
+                            }
+                        }
                     }
+                    PackedM3uEntries(blocks)
+                } else {
+                    val packed = if (activeLogin?.m3uUrl?.isNotBlank() == true) PackedM3uEntries.Builder() else null
+                    val rows = ArrayList<MediaEntry>()
+                    for (chunk in objects(state.getJSONArray("chunks"))) {
+                        val plaintext = vault.read(chunk.getString("file")) ?: error("Missing catalogue chunk.")
+                        JsonReader(java.io.StringReader(plaintext)).use { reader ->
+                            readCachedEntries(reader) { item ->
+                                if (packed != null) packed.add(item.id, item.name, item.categoryId, item.kind, item.icon, item.directUrl, item.parentSeriesId, item.season, item.episodeNumber)
+                                else rows.add(item)
+                            }
+                        }
+                    }
+                    packed?.finish() ?: rows
                 }
                 ProviderSnapshot(state.getString("name"), if (state.isNull("expires")) null else state.getLong("expires"), entries,
                     objects(state.getJSONArray("categories")).map { MediaCategory(it.getString("id"), it.getString("name"), it.getString("kind")) }, state.getLong("updated"))
             }
         }
-        activeSnapshot = activeSnapshot?.let { snap -> policy?.let { p -> snap.copy(
+        activeSnapshot = activeSnapshot?.let { snap -> policy?.takeIf { it.hasHides }?.let { p -> snap.copy(
             entries = snap.entries.filter { p.allows(it.kind, it.categoryIds) },
             categories = snap.categories.filter { p.allows(it.kind, listOf(it.id)) }) } ?: snap }
         // Recover an interrupted policy rewrite before exposing any old disk payload.
@@ -163,16 +192,21 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     fun connect(login: ProviderLogin): ProviderSnapshot = prepareConnect(login).invoke()
     internal fun prepareConnect(login: ProviderLogin, loadAllCategories: Boolean = true): () -> ProviderSnapshot = safe {
         validateLogin(login)
-        operationDeadline=System.nanoTime()+90_000_000_000L;progress="Starting connection…"
+        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
+        operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L;progress="Starting connection…"
         val normalized = login.copy(name = login.name.trim().ifBlank {
             validatedUrl(login.m3uUrl.ifBlank { login.server }, login.allowHttp).host
         })
         val ticket = synchronized(stateLock) { ensureLoaded(); ++generation }
-        val operation: () -> ProviderSnapshot = { safe { loadAndPublish(normalized, ticket, loadAllCategories) } }
+        val operation: () -> ProviderSnapshot = {
+            try { safe { loadAndPublish(normalized, ticket, loadAllCategories) } }
+            finally { synchronized(stateLock) { if (ticket == generation) operationDeadline = Long.MAX_VALUE } }
+        }
         operation
     }
     private fun loadAndPublish(login: ProviderLogin, ticket: Long, loadAllCategories: Boolean = true): ProviderSnapshot {
-        operationDeadline=System.nanoTime()+90_000_000_000L
+        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
+        operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L
         val result = if (login.m3uUrl.isNotBlank()) loadM3u(login, ticket) else loadXtream(login, ticket, loadAllCategories)
         checkDeadline();progress="Saving "+result.entries.size+" channels…"
         persist(login, result, ticket)
@@ -183,47 +217,73 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         val prefix = "catalog_" + java.util.UUID.randomUUID().toString().replace("-", "")
         val chunks = JSONArray()
         val staged = mutableListOf<String>()
+        var committed = false
         try {
-            // Serialize one bounded chunk at a time, never build a JSON tree for the entire account.
-            var chunk = JSONArray()
-            var bytes = 2
-            fun flush() {
-                if (chunk.length() == 0) return
-                val file = prefix + "_" + staged.size
-                synchronized(stateLock) {
-                    check(ticket == generation)
-                    vault.write(file, chunk.toString())
+            val packed = result.entries as? PackedM3uEntries
+            if (packed != null) {
+                // Group several independently decodable blocks per encrypted file; avoid hundreds of fsyncs.
+                val data = java.io.ByteArrayOutputStream(1024 * 1024)
+                val output = java.io.DataOutputStream(data)
+                fun flushPacked() {
+                    if (data.size() == 0) return
+                    checkDeadline()
+                    val file = prefix + "_" + staged.size
+                    staged += file
+                    synchronized(stateLock) {
+                        check(ticket == generation)
+                        vault.writeBytes(file, data.toByteArray())
+                    }
+                    chunks.put(JSONObject().put("file", file))
+                    data.reset()
                 }
-                staged += file
-                chunks.put(JSONObject().put("file", file))
-                chunk = JSONArray(); bytes = 2
+                packed.forEachBlock { block ->
+                    if (data.size() + 8 + block.bytes.size > 1024 * 1024) flushPacked()
+                    output.writeInt(block.count); output.writeInt(block.bytes.size); output.write(block.bytes)
+                }
+                flushPacked()
+            } else {
+                // Serialize one bounded chunk at a time, never build a JSON tree for the entire account.
+                var chunk = JSONArray()
+                var bytes = 2
+                fun flush() {
+                    if (chunk.length() == 0) return
+                    val file = prefix + "_" + staged.size
+                    synchronized(stateLock) {
+                        check(ticket == generation)
+                        vault.write(file, chunk.toString())
+                    }
+                    staged += file
+                    chunks.put(JSONObject().put("file", file))
+                    chunk = JSONArray(); bytes = 2
+                }
+                for (entry in result.entries) {
+                    checkDeadline()
+                    val row = entryJson(entry)
+                    val size = row.toString().toByteArray(Charsets.UTF_8).size + 1
+                    require(size < 2 * 1024 * 1024 - 64)
+                    if (bytes + size > 2 * 1024 * 1024 - 64) flush()
+                    chunk.put(row); bytes += size
+                }
+                flush()
             }
-            for (entry in result.entries) {
-                checkDeadline()
-                val row = entryJson(entry)
-                val size = row.toString().toByteArray(Charsets.UTF_8).size + 1
-                require(size < 2 * 1024 * 1024 - 64)
-                if (bytes + size > 2 * 1024 * 1024 - 64) flush()
-                chunk.put(row); bytes += size
-            }
-            flush()
             val state = JSONObject().put("login", JSONObject().put("name", login.name).put("server", login.server)
                 .put("username", login.username).put("password", login.password).put("m3uUrl", login.m3uUrl).put("allowHttp", login.allowHttp))
                 .put("name", result.name).put("expires", result.expires ?: JSONObject.NULL).put("updated", result.updated)
                 .put("policyKey", policy?.toJson()?.toString() ?: "")
-                .put("chunks", chunks).put("categories", JSONArray(result.categories.map {
+                .put("format", if (packed != null) "m3u-packed-1" else "json-chunks").put("chunks", chunks).put("categories", JSONArray(result.categories.map {
                     JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind)
                 }))
             synchronized(stateLock) {
                 check(ticket == generation) { "Provider changed while loading." }
                 val old = manifest?.optJSONArray("chunks")
                 vault.write("state", state.toString()) // Sole atomic commit point.
+                committed = true
                 manifest = state; activeLogin = login; activeSnapshot = result; initialized = true
-                old?.let { objects(it).forEach { row -> runCatching { vault.delete(row.getString("file")) } } }
+                if (old != null) for (i in 0 until old.length()) runCatching { vault.delete(old.getJSONObject(i).getString("file")) }
             }
-        } catch (e: Exception) {
-            staged.forEach { vault.delete(it) }
-            throw e
+        } finally {
+            // A failed or cancelled transaction never replaces the previous state.
+            if (!committed) staged.forEach { runCatching { vault.delete(it) } }
         }
     }
     fun refresh(loadAllCategories: Boolean = true): ProviderSnapshot = safe {
@@ -234,21 +294,36 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         loadAndPublish(request.first, request.second, loadAllCategories)
     }
     fun cachedEpisodes(series: MediaEntry): List<MediaEntry> {
-        return synchronized(stateLock) {
+        val ticket = synchronized(stateLock) {
             ensureLoaded()
-            if (!isVisible(series)) return@synchronized emptyList()
-            val l = activeLogin ?: return@synchronized emptyList()
-            vault.read(episodeKey(l, series))?.let { objects(JSONArray(it)).map { j -> entryFromJson(j) }.filter { isVisible(it) } } ?: emptyList()
+            if (!isVisible(series)) return emptyList()
+            val login = activeLogin ?: return emptyList()
+            if (login.m3uUrl.isBlank()) {
+                return vault.read(episodeKey(login, series))?.let { objects(JSONArray(it)).map { j -> entryFromJson(j) }.filter { isVisible(it) } } ?: emptyList()
+            }
+            generation
         }
+        return m3uEpisodes(series, ticket)
     }
-    /** Explicit network refresh; cachedEpisodes supplies immediate offline results. */
+    // Scan the compact catalogue on the worker, retaining only the selected show's episodes.
+    private fun m3uEpisodes(series: MediaEntry, ticket: Long): List<MediaEntry> {
+        val (rows, visibility) = synchronized(stateLock) {
+            checkTicket(ticket); check(isVisible(series))
+            (cached()?.entries ?: return emptyList()) to visibility()
+        }
+        val result = rows.asSequence().filter { it.kind == "episode" && it.parentSeriesId == series.id && visibility.allows(it) }
+            .distinctBy { it.id }.sortedWith(compareBy({ it.season }, { it.episodeNumber ?: Int.MAX_VALUE })).toList()
+        checkTicket(ticket)
+        return result
+    }
+    /** Explicit network refresh for Xtream; M3U episodes come from the imported catalogue. */
     fun episodes(series: MediaEntry): List<MediaEntry> = prepareEpisodes(series).invoke()
     internal fun prepareEpisodes(series: MediaEntry): () -> List<MediaEntry> = safe {
         require(series.kind == "series") { "Select a series." }
         val request = synchronized(stateLock) { ensureLoaded(); (activeLogin ?: error("Connect a provider first.")) to generation }
         val l = request.first
         check(allowed(series.kind, series.categoryIds, request.second) && isVisible(series))
-        if (l.m3uUrl.isNotBlank()) throw UnsupportedOperationException("M3U playlists do not provide a series episode catalogue.")
+        if (l.m3uUrl.isNotBlank()) return@safe { safe { m3uEpisodes(series, request.second) } }
         val operation: () -> List<MediaEntry> = { safe {
         checkTicket(request.second)
         val response = JSONObject(fetch(api(l, "get_series_info", "series_id" to series.id), l, request.second))
@@ -306,10 +381,12 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     }
 
     private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean): ProviderSnapshot {
+        checkDeadline(); progress="Connecting to server…"
         val user = validateAuth(JSONObject(fetch(api(l), l, ticket)))
         val categories = mutableListOf<MediaCategory>()
         val entries = mutableListOf<MediaEntry>()
         for ((kind, catAction, streamAction) in actions) {
+            checkDeadline(); progress="Loading $kind categories…"
             val visible = mutableListOf<MediaCategory>()
             arrayRows(api(l, catAction), l, ticket) {
                 val id = it.get("category_id").toString()
@@ -341,6 +418,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         return ProviderSnapshot(l.name, expiry, mergeMemberships(entries,ticket).filter { allowed(it.kind,it.categoryIds,ticket) }, categories)
     }
     private fun loadCategoryEntries(l: ProviderLogin, category: MediaCategory, action: String, ticket: Long): List<MediaEntry> {
+        checkDeadline(); progress="Loading " + category.kind + " channels…"
         require(category.id.isNotBlank())
         check(allowed(category.kind, listOf(category.id), ticket))
         val rows = mutableListOf<MediaEntry>()
@@ -426,9 +504,9 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     private val actions = listOf(Triple("live", "get_live_categories", "get_live_streams"), Triple("movie", "get_vod_categories", "get_vod_streams"), Triple("series", "get_series_categories", "get_series"))
     /** Streaming arrays retain only one provider object at a time, skipping nested unused fields. */
     private fun arrayRows(url: String, l: ProviderLogin, ticket: Long, consume: (JSONObject) -> Unit) {
-        checkTicket(ticket)
+        checkTicket(ticket); checkDeadline()
         val uri = validatedUrl(url, l.allowHttp)
-        val guarded: (JSONObject) -> Unit = { checkTicket(ticket); consume(it) }
+        val guarded: (JSONObject) -> Unit = { checkTicket(ticket); checkDeadline(); consume(it) }
         val fake = testFetch
         if (fake != null) {
             JsonReader(java.io.StringReader(fake(url))).use { readRows(it, guarded) }
@@ -446,6 +524,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                 var count = 0L
                 private fun tally(n: Int): Int {
                     if (n > 0) count += n
+                    checkDeadline()
                     check(count <= ARRAY_MAX_BYTES && System.nanoTime() < deadline)
                     return n
                 }
@@ -554,9 +633,9 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
             (if (action.isEmpty()) "" else "&action=" + encode(action)) + (extra?.let { "&" + it.first + "=" + encode(it.second) } ?: "")
     private fun base(l: ProviderLogin): String = validatedUrl(l.server, l.allowHttp).toASCIIString().trimEnd('/')
     private fun fetch(url: String, l: ProviderLogin, ticket: Long): String {
-        checkTicket(ticket)
+        checkTicket(ticket); checkDeadline()
         val uri = validatedUrl(url, l.allowHttp)
-        testFetch?.let { return it(url).also { body -> checkTicket(ticket); check(body.toByteArray().size <= MAX_BYTES) } }
+        testFetch?.let { return it(url).also { body -> checkTicket(ticket); checkDeadline(); check(body.toByteArray().size <= MAX_BYTES) } }
         val c = uri.toURL().openConnection() as HttpURLConnection
         try {
             synchronized(stateLock) { checkTicket(ticket); connections.add(c) }
@@ -570,6 +649,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
             c.inputStream.use { input ->
                 val buffer = ByteArray(8192)
                 while (true) {
+                    checkDeadline()
                     check(System.nanoTime() < deadline) { "Provider request timed out." }
                     val n = input.read(buffer); if (n < 0) break
                     check(out.size().toLong() + n <= MAX_BYTES) { "Provider response is too large." }
@@ -583,7 +663,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         testFetch?.let { return parseM3u(it(l.m3uUrl), l) }
         progress="Contacting playlist server…"
         var url = validatedUrl(l.m3uUrl, l.allowHttp)
-        val deadline = System.nanoTime() + 120_000_000_000L
+        val deadline = System.nanoTime() + 600_000_000_000L
         repeat(6) {
             checkTicket(ticket);checkDeadline()
             val c = url.toURL().openConnection() as HttpURLConnection
@@ -592,6 +672,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                 c.connectTimeout=20000; c.readTimeout=45000; c.instanceFollowRedirects=false
                 c.setRequestProperty("Accept", "application/x-mpegURL, audio/x-mpegurl, text/plain")
                 c.setRequestProperty("User-Agent", "Universe-Alaa/0.4.10")
+                c.setRequestProperty("Accept-Encoding", "gzip")
                 val status=c.responseCode
                 if(status in listOf(301,302,303,307,308)) {
                     val target=url.resolve(c.getHeaderField("Location") ?: throw ProviderFailure("Playlist redirect has no destination."))
@@ -601,33 +682,33 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                         throw ProviderFailure("Playlist redirect with private query credentials was blocked.")
                     url=validatedUrl(target.toASCIIString(),l.allowHttp)
                 } else {
-                    if(status !in 200..299) throw ProviderFailure("Playlist server returned HTTP $status.")
-                    if(c.contentLengthLong>MAX_BYTES) throw ProviderFailure("Playlist exceeds the 32 MB limit.")
+                    if(status !in 200..299) throw playlistHttpFailure(status, url.path)
+                    val compressed=c.contentEncoding?.equals("gzip",ignoreCase=true)==true
+                    if(!compressed && c.contentLengthLong>M3U_MAX_BYTES) throw ProviderFailure("Playlist exceeds the 128 MB limit.")
                     var count=0L
-                    val bounded=object:java.io.FilterInputStream(c.inputStream) {
+                    val source=if(compressed) java.util.zip.GZIPInputStream(c.inputStream, 65536) else c.inputStream
+                    val bounded=object:java.io.FilterInputStream(source) {
                         override fun read(b:ByteArray,off:Int,len:Int):Int {
                             checkTicket(ticket)
                             if(System.nanoTime()>deadline)throw ProviderFailure("Playlist download timed out.")
                             checkDeadline()
                             val n=super.read(b,off,len)
                             if(n>0)count+=n
-                            if(count>MAX_BYTES)throw ProviderFailure("Playlist exceeds the 32 MB limit.")
+                            if(count>M3U_MAX_BYTES)throw ProviderFailure("Playlist exceeds the 128 MB limit.")
                             return n
                         }
                     }
-                    return bounded.bufferedReader(Charsets.UTF_8).use { parseM3uReader(it,l) { n -> checkDeadline();progress="Reading playlist · $n channels…" } }
+                    return java.io.BufferedReader(java.io.InputStreamReader(bounded, Charsets.UTF_8),65536).use { parseM3uReader(it,l) { n -> checkDeadline();progress="Reading playlist · $n channels…" } }
                 }
             } finally { synchronized(stateLock){connections.remove(c)};c.disconnect() }
         }
         throw ProviderFailure("Playlist redirected too many times.")
     }
-    private class ProviderFailure(message:String):IllegalStateException(message)
     private fun episodeKey(l: ProviderLogin, e: MediaEntry): String {
         val bytes = (l.server + "\u0000" + l.username + "\u0000" + l.password + "\u0000" + l.m3uUrl + "\u0000" + e.id).toByteArray()
         return "episodes_" + MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
-    private fun <T> safe(block: () -> T): T = try { block() } catch (_: UnsupportedOperationException) {
-        throw UnsupportedOperationException("M3U playlists do not provide a series episode catalogue.")
+    private fun <T> safe(block: () -> T): T = try { block() } catch (_: OutOfMemoryError) { throw ProviderFailure("Not enough memory to load this playlist. Try a smaller list from your provider.")
     } catch (e: ProviderFailure) { throw e
     } catch (_: java.net.SocketTimeoutException) { throw ProviderFailure("Playlist server timed out. Try again.")
     } catch (_: java.net.UnknownHostException) { throw ProviderFailure("Server hostname could not be resolved. Check your connection and URL.")
@@ -638,9 +719,54 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         throw IllegalStateException("Provider operation failed. Check connection, credentials and HTTP permission.")
     }
     companion object {
+        private val vodExtensions = setOf("mp4", "mkv", "avi", "mov", "m4v", "webm")
+        // Only an episode marker with a real title, or a provider's typed stream path, is evidence of a show.
+        private val episodeMarker = Regex("""(?i)(?:^|[\s._\-\[(])(?:s(\d{1,3})[ ._-]*e(\d{1,4})|(\d{1,3})x(\d{1,4}))(?=$|[\s._\-:)\]])""")
+        private val typedVodPath = Regex("""(?i)/(series|movie)/[^/]+/[^/]+/\d+(?:\.[a-z0-9]+)?$""")
+        private data class EpisodeLabel(val show: String, val season: Int, val episode: Int)
+        private fun episodeLabel(name: String): EpisodeLabel? {
+            val marker = episodeMarker.find(name) ?: return null
+            val show = name.substring(0, marker.range.first).trim { it.isWhitespace() || it in "-._[(" }
+            if (show.isBlank()) return null
+            return EpisodeLabel(show, (marker.groups[1] ?: marker.groups[3])!!.value.toInt(),
+                (marker.groups[2] ?: marker.groups[4])!!.value.toInt())
+        }
         private const val ARRAY_MAX_BYTES = 256L * 1024 * 1024
         private const val MAX_BYTES = 32L * 1024 * 1024
+        private const val M3U_MAX_BYTES = 128L * 1024 * 1024
         private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        // Prefill only; switching modes never sends a request or changes HTTP permission.
+        internal fun xtreamFormFromM3u(login: ProviderLogin): ProviderLogin? = runCatching {
+            val uri = validatedUrl(login.m3uUrl, login.allowHttp)
+            val rawPath = uri.rawPath
+            require(rawPath.endsWith("/get.php"))
+            val values = mutableMapOf<String, String>()
+            for (pair in uri.rawQuery.orEmpty().split('&')) {
+                val key = java.net.URLDecoder.decode(pair.substringBefore('='), "UTF-8")
+                if (key == "username" || key == "password") {
+                    val value = java.net.URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8")
+                    require(value.isNotBlank() && values.put(key, value) == null)
+                }
+            }
+            val server = "${uri.scheme}://${uri.rawAuthority}${rawPath.removeSuffix("/get.php")}"
+            login.copy(server = server, username = values.getValue("username"),
+                password = values.getValue("password"), m3uUrl = "").also(::validateLogin)
+        }.getOrNull()
+
+        internal fun playlistHttpFailure(status: Int, path: String?): ProviderFailure {
+            val detail = when (status) {
+                -1 -> "The playlist server sent an invalid HTTP response."
+                401 -> "The playlist server requires authentication (HTTP 401). Check the link or login."
+                403 -> "The playlist server denied access (HTTP 403). Check your access with the provider."
+                404 -> "The playlist link was not found (HTTP 404). Check it with the provider."
+                429 -> "The playlist server is limiting requests (HTTP 429). Try again later."
+                884 -> "No playlist received: server returned HTTP 884 before import."
+                else -> "Playlist server returned HTTP $status."
+            }
+            val hint = if (status == 884 && path?.endsWith("/get.php") == true)
+                " Use Xtream in Change Source if your provider supports it." else ""
+            return ProviderHttpFailure(status, detail + hint)
+        }
         private fun extension(value: String): String = value.takeIf { Regex("[A-Za-z0-9]{1,10}").matches(it) } ?: "mp4"
         internal fun validatedUrl(url: String, allowHttp: Boolean): URI {
             val u = try { URI(url) } catch (_: Exception) { throw IllegalArgumentException("Invalid provider URL.") }
@@ -664,18 +790,29 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         internal fun parseM3u(text: String, login: ProviderLogin): ProviderSnapshot =
             text.reader().buffered().use { parseM3uReader(it,login) }
         private fun parseM3uReader(reader: java.io.BufferedReader, login: ProviderLogin, report:(Int)->Unit={}): ProviderSnapshot {
-            val header=reader.readLine().orEmpty().trimStart('\uFEFF',' ')
+            val lines = M3uLines(reader)
+            val header=lines.next().orEmpty().trimStart('\uFEFF',' ')
             if(!header.startsWith("#EXTM3U")) throw ProviderFailure("The server did not return an M3U playlist.")
-            val entries = mutableListOf<MediaEntry>()
+            val entries = PackedM3uEntries.Builder()
             val groups = linkedMapOf<String, MediaCategory>()
+            var categoryChars = 0
             val attributes=Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))""")
-            val movie=Regex("(?i).*\\.(mp4|mkv|avi|mov|m4v|webm)$")
             val digest=MessageDigest.getInstance("SHA-256")
             val hex="0123456789abcdef"
+            fun stableId(value: String): String {
+                val hash = digest.digest(value.toByteArray())
+                val chars = CharArray(hash.size * 2)
+                hash.forEachIndexed { i, b -> val n = b.toInt() and 255; chars[i*2] = hex[n ushr 4]; chars[i*2+1] = hex[n and 15] }
+                return String(chars)
+            }
+            // Fingerprints alone are retained; the titles and original stream URLs stay in packed blocks.
+            val seriesSeen = HashSet<String>()
+            var inputs = 0
             var title: String? = null
             var attrs = emptyMap<String, String>()
-            for (raw in reader.lineSequence()) {
-                val line = raw.trim()
+            var skipMalformedStream = false
+            while (true) {
+                val line = (lines.next() ?: break).trim()
                 if (line.startsWith("#EXTINF:", true)) {
                     // Find the title separator outside quoted attributes, including commas in group names.
                     var quote: Char? = null
@@ -686,34 +823,67 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                         else if (ch == '"' || ch == '\'') quote = ch
                         else if (ch == ',') { separator = i; break }
                     }
-                    require(separator >= 0) { "Malformed M3U entry." }
-                    attrs = attributes.findAll(line.substring(0, separator))
-                        .associate { it.groupValues[1].lowercase() to it.groupValues.drop(2).firstOrNull { v -> v.isNotEmpty() }.orEmpty() }
+                    if (separator < 0) {
+                        // A damaged entry must not make every otherwise usable channel fail.
+                        title = null; attrs = emptyMap(); skipMalformedStream = true
+                        continue
+                    }
+                    skipMalformedStream = false
+                    val selected = mutableMapOf<String,String>()
+                    for (match in attributes.findAll(line.substring(0, separator))) {
+                        val key=match.groups[1]!!.value.lowercase()
+                        if(key=="group-title" || key=="tvg-name" || key=="tvg-logo") {
+                            selected[key]=match.groups[2]?.value?.takeIf { it.isNotEmpty() }
+                                ?: match.groups[3]?.value?.takeIf { it.isNotEmpty() }
+                                ?: match.groups[4]?.value.orEmpty()
+                        }
+                    }
+                    attrs = selected
                     title = line.substring(separator + 1).trim()
                 } else if (line.startsWith("#EXTGRP:", true)) {
                     attrs = attrs + ("group-title" to line.substringAfter(':').trim())
                 } else if (line.isNotEmpty() && !line.startsWith("#")) {
+                    if (skipMalformedStream) {
+                        skipMalformedStream = false; title = null; attrs = emptyMap(); continue
+                    }
                     // Preserve the full URL, including query tokens; never attempt filename reconstruction.
                     val uri = try { validatedUrl(line, login.allowHttp) } catch (_:IllegalArgumentException) {
                         // One unsupported or HTTP-only stream must not reject a mixed public list.
                         title=null;attrs=emptyMap();continue
                     }
                     val group = attrs["group-title"].orEmpty().ifBlank { "Other" }
-                    val kind = if (movie.matches(uri.path.orEmpty())) "movie" else "live"
+                    val path = uri.path.orEmpty()
+                    val rawPath = uri.rawPath.orEmpty()
+                    val typed = if (rawPath.contains("/series/", true) || rawPath.contains("/movie/", true))
+                        typedVodPath.find(rawPath)?.groups?.get(1)?.value?.lowercase(java.util.Locale.ROOT) else null
+                    val video = path.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in vodExtensions
+                    val tvgName = attrs["tvg-name"].orEmpty()
+                    val name = title.orEmpty().ifBlank { tvgName.ifBlank { "Untitled" } }
+                    val label = if (typed == "series" || typed == null && video)
+                        episodeLabel(name) ?: tvgName.takeIf { it.isNotEmpty() && it != name }?.let(::episodeLabel) else null
+                    val kind = when { typed == "series" || label != null -> "series"; typed == "movie" || video -> "movie"; else -> "live" }
                     val category = "$kind:$group"
-                    groups[category] = MediaCategory(category, group, kind)
-                    val hash=digest.digest(line.toByteArray())
-                    val chars=CharArray(hash.size*2)
-                    hash.forEachIndexed { i,b -> val n=b.toInt() and 255;chars[i*2]=hex[n ushr 4];chars[i*2+1]=hex[n and 15] }
-                    val id=String(chars)
-                    if(entries.size%100==0)report(entries.size)
-                    entries += MediaEntry(id, title?.ifBlank { attrs["tvg-name"].orEmpty().ifBlank { "Untitled" } } ?: "Untitled",
-                        category, kind, attrs["tvg-logo"].orEmpty(), directUrl = line)
+                    groups.getOrPut(category) {
+                        categoryChars += category.length
+                        if (categoryChars > 1_000_000 || groups.size >= 16_384) throw ProviderFailure("This playlist has too many categories to import.")
+                        MediaCategory(category, group, kind)
+                    }
+                    val id = stableId(line)
+                    val icon = attrs["tvg-logo"].orEmpty()
+                    if (inputs % 100 == 0) report(inputs)
+                    inputs++
+                    if (kind == "series") {
+                        val show = label?.show ?: name
+                        val key = show.lowercase(java.util.Locale.ROOT)
+                        val parent = stableId("m3u-series\u0000$category\u0000$key" + if (show == "Untitled") "\u0000$id" else "")
+                        if (seriesSeen.add(parent)) entries.add(parent, show, category, "series", icon, "")
+                        entries.add(id, name, category, "episode", icon, line, parent, label?.season ?: -1, label?.episode)
+                    } else entries.add(id, name, category, kind, icon, line)
                     title = null; attrs = emptyMap()
                 }
             }
-            if(entries.isEmpty()) throw ProviderFailure("Playlist has no supported streams. If it contains HTTP-only channels, enable insecure HTTP.")
-            return ProviderSnapshot(login.name, null, entries, groups.values.toList())
+            if(entries.size == 0) throw ProviderFailure("Playlist has no supported streams. If it contains HTTP-only channels, enable insecure HTTP.")
+            return ProviderSnapshot(login.name, null, entries.finish(), groups.values.toList())
         }
     }
 }

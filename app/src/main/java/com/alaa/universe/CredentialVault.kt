@@ -33,7 +33,8 @@ class CredentialVault internal constructor(context: Context, private val testKey
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    @Synchronized fun read(name: String): String? {
+    fun read(name: String): String? = readBytes(name)?.toString(Charsets.UTF_8)
+    @Synchronized internal fun readBytes(name: String): ByteArray? {
         val f = file(name)
         if (!f.baseFile.exists() && !File(f.baseFile.path + ".bak").exists()) return null
         try {
@@ -51,15 +52,16 @@ class CredentialVault internal constructor(context: Context, private val testKey
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
             cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
-            return String(cipher.doFinal(bytes.copyOfRange(13, bytes.size)), Charsets.UTF_8)
+            return cipher.doFinal(bytes, 13, bytes.size - 13)
         } catch (_: Exception) { throw IllegalStateException("Stored provider data unavailable. Please reconnect.") }
     }
-    @Synchronized fun write(name: String, value: String) {
+    fun write(name: String, value: String) = writeBytes(name, value.toByteArray(Charsets.UTF_8))
+    @Synchronized internal fun writeBytes(name: String, value: ByteArray) {
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key())
             cipher.updateAAD(name.toByteArray(Charsets.UTF_8))
-            val bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(value)
             require(bytes.size <= 64 * 1024 * 1024)
             val f = file(name)
             val stream = f.startWrite()

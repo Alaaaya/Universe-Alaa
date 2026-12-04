@@ -17,13 +17,16 @@ internal class PanelIntegration(
     private val wall: () -> Long = System::currentTimeMillis,
     private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val changed: (ProviderSnapshot?, String) -> Unit,
-    private val stopped: () -> Unit
+    private val stopped: () -> Unit,
+    private val network: Executor = io
 ) {
     private val lock=Any()
     private val initialWall=wall()
     private val initialElapsed=elapsed()
     private var generation=0L
     private var configKey:String?=null
+    private var rejectedPlaylistKey:String?=null
+    private var retryRejectedPlaylist=false
     private var loading=false
     private var wallDeadline=0L
     private var elapsedDeadline=0L
@@ -34,17 +37,35 @@ internal class PanelIntegration(
     @Volatile var ownsProvider=false; private set
     @Volatile var code=""; private set
     @Volatile var status="Waiting for activation"; private set
-    private var closed=false
+    @Volatile private var closed=false
+    @Volatile var remoteAssignment=0L; private set
+    private var observedRemote: Pair<String,ProviderLogin>?=null
+    private val polling=java.util.concurrent.atomic.AtomicBoolean()
     private val client=PanelClient(store,transport, { wall() },SecureRandom(),object:PanelClient.Listener {
         override fun onConfig(config:JSONObject) = accept(config)
         override fun onStopped(reason:String) = deny(reason)
     })
-    fun open() { io.execute {
-        if(!closed) {
-            runCatching { code=client.displayCode() }
-            client.open()
+    fun open(interval:Long=60_000) {
+        if(closed || !polling.compareAndSet(false,true))return
+        try {
+            network.execute {
+                try {
+                    if(!closed) {
+                        runCatching { code=client.displayCode() }
+                        client.open(interval)
+                    }
+                } finally { polling.set(false) }
+            }
+        } catch(rejected:java.util.concurrent.RejectedExecutionException) {
+            polling.set(false)
+            if(!closed)throw rejected
         }
-    } }
+    }
+    /** Retry on explicit Refresh; the next poll still validates the device lease and policy. */
+    fun retryFailedImport() {
+        synchronized(lock) { if(rejectedPlaylistKey!=null && !loading) retryRejectedPlaylist=true }
+        open(5_000)
+    }
     private fun accept(config:JSONObject) {
         try {
             val p=config.getJSONArray("playlists").getJSONObject(0)
@@ -83,8 +104,22 @@ internal class PanelIntegration(
                     if(!sameProvider) { deny("invalid_config");status="Category settings unavailable" }
                     return
                 }
+                val assignment=p.getString("id") to login
+                if(fresh && assignment!=observedRemote) {
+                    observedRemote=assignment
+                    remoteAssignment++
+                } else if(!fresh && observedRemote==null) {
+                    observedRemote=assignment // Restoring cache is not a new website submission.
+                }
                 val key=p.toString()+retained.toJson().toString()
-                if(configKey==key && ownsProvider && (loading || repository.login()!=null))return
+                if(configKey==key && ownsProvider) {
+                    if(loading)return
+                    if(rejectedPlaylistKey==key) {
+                        if(!retryRejectedPlaylist || !fresh)return
+                    } else if(repository.login()!=null)return
+                }
+                retryRejectedPlaylist=false
+                rejectedPlaylistKey=null
                 ++generation
                 val ticket=generation
                 if(!sameProvider)repository.clear()
@@ -103,6 +138,7 @@ internal class PanelIntegration(
                     main.execute { synchronized(lock) {
                         if(ticket==generation && !closed && valid()) {
                             loading=false
+                            if((result.exceptionOrNull() as? ProviderHttpFailure)?.status==884) rejectedPlaylistKey=key
                             status=if(result.isSuccess)"Active" else "Active · "+(result.exceptionOrNull()?.message ?: "provider unavailable")
                             changed(result.getOrNull()?:cached,status)
                         }
@@ -128,8 +164,9 @@ internal class PanelIntegration(
     private fun deny(reason:String) {
         synchronized(lock) {
             cacheRejected=true
-            ++generation;configKey=null;loading=false;wallDeadline=0;elapsedDeadline=0
+            ++generation;configKey=null;rejectedPlaylistKey=null;retryRejectedPlaylist=false;loading=false;wallDeadline=0;elapsedDeadline=0
             val wasOwned=ownsProvider;ownsProvider=false;configuredLogin=null
+            if(wasOwned)observedRemote=null
             status=when(reason){"pending"->"Waiting for activation";"expired","cache_expired"->"Subscription expired";else->"Subscription unavailable"}
             // Also removes panel remnants on startup, even when no lease was restored.
             runCatching{repository.clear()}
@@ -142,5 +179,6 @@ internal class PanelIntegration(
             } }
         }
     }
+    fun isLoading():Boolean = synchronized(lock) { loading }
     fun close() { synchronized(lock) { closed=true;++generation } }
 }

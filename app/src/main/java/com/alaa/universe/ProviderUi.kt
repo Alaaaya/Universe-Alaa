@@ -16,7 +16,12 @@ class ProviderUi(private val screen:UniverseScreen) {
     private val context=screen.context
     private val manualRepository=ProviderRepository(context)
     private val panelRepository=ProviderRepository(CredentialVault.named(context,"panel-provider-v2"))
-    private var manualOverride=false
+    private var manualOverrideAt:Long?=null
+    private var playlistDialog:AlertDialog?=null
+    private var manualConnecting=false
+    private var deferredPanelUpdate=false
+    private var shownRemoteAssignment=0L
+    private var panelProgressView:TextView?=null
     private var panelSelected=false
     val repository get()=if(panelSelected)panelRepository else manualRepository
     var snapshot:ProviderSnapshot?=null
@@ -108,13 +113,13 @@ class ProviderUi(private val screen:UniverseScreen) {
         val choices=arrayOf("ترتيب افتراضي","سنة الإصدار · الأحدث أولاً","الإضافات الأحدث أولاً","الأكثر مشاهدة")
         PremiumDialogs.builder(context).setTitle("ترتيب ${if(kind=="movie")"الأفلام" else "المسلسلات"}").setItems(choices){_,which->
             val value=listOf("default","year","newest","popular")[which]
-            if(value=="popular" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.viewCount!=null}){
+            if(value=="popular" && browseIndex?.hasSortData(kind,"popular") != true){
                 toast("المصدر ما بيوفر بيانات المشاهدات؛ ما في ترتيب شعبية موثوق.");return@setItems
             }
-            if(value=="year" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.releaseYear!=null}){
+            if(value=="year" && browseIndex?.hasSortData(kind,"year") != true){
                 toast("المصدر ما بيوفر سنة إصدار للمحتوى؛ ما في ترتيب سنة موثوق.");return@setItems
             }
-            if(value=="newest" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.addedTimestamp!=null}){
+            if(value=="newest" && browseIndex?.hasSortData(kind,"newest") != true){
                 toast("المصدر ما بيوفر تاريخ الإضافة؛ ما في ترتيب أحدث موثوق.");return@setItems
             }
             sortPrefs.edit().putString(sortKey(kind),value).apply();orderRevision++;browseLists.clear();browse(kind,categoryOnlyView)
@@ -307,13 +312,38 @@ class ProviderUi(private val screen:UniverseScreen) {
         com.alaa.universe.panel.HttpsPanelTransport(),panelRepository,
         java.util.concurrent.Executor { panelLoads.execute(it) },
         java.util.concurrent.Executor { main.post(it) },
-        changed={value,_->handlePanelChange(value)},stopped={if(panelSelected){generation++;detailGeneration++;playback.stop();snapshot=null
+        changed={value,message->handlePanelChange(value,message)},stopped={if(panelSelected){generation++;detailGeneration++;playback.stop();snapshot=null
             pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear()
             com.bumptech.glide.Glide.get(context).clearMemory()
-        }}
+        }},network=panelNetwork
     ) }
-    private fun handlePanelChange(value:ProviderSnapshot?){
-            if(manualOverride)return
+    private fun updatePanelProgress(message:String?) {
+        if(message==null || !foreground || closed) {
+            panelProgressView?.let{screen.removeView(it)}
+            panelProgressView=null
+            return
+        }
+        val view=panelProgressView ?: PremiumDialogs.text(context,message,14f).apply {
+            setPadding(18,9,18,9);isFocusable=false;isClickable=false
+            background=PremiumDialogs.surface(context,0xff111629.toInt(),0xff6c5833.toInt())
+            panelProgressView=this
+        }
+        if(view.text.toString()!=message)view.text=message
+        if(view.parent==null)screen.addView(view,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END).apply {
+            val gap=PremiumDialogs.dp(context,16);bottomMargin=gap;marginEnd=gap
+        })
+    }
+    private fun handlePanelChange(value:ProviderSnapshot?,message:String){
+            if(closed)return
+            val assignment=panel.remoteAssignment
+            val remoteUpdate=panel.ownsProvider && assignment!=shownRemoteAssignment
+            if(manualOverrideAt!=null && (!remoteUpdate || manualOverrideAt==assignment))return
+            if(manualConnecting){deferredPanelUpdate=true;return}
+            if(remoteUpdate){
+                manualOverrideAt=null
+                shownRemoteAssignment=assignment
+                playlistDialog?.dismiss()
+            }
             run{
                 val selectedNow=panel.ownsProvider
                 if(selectedNow || panelSelected){
@@ -328,6 +358,11 @@ class ProviderUi(private val screen:UniverseScreen) {
                     imageHttpAllowed=runCatching{repository.login()?.allowHttp==true}.getOrDefault(false)
                     episodeList=emptyList();selected=null;currentList=emptyList()
                     if(!closed)screen.home()
+                    if(selectedNow && panel.isLoading())updatePanelProgress(message)
+                    else {
+                        updatePanelProgress(null)
+                        if(foreground && selectedNow && message.startsWith("Active · "))toast(message.removePrefix("Active · "))
+                    }
                 }
             }
     }
@@ -335,15 +370,16 @@ class ProviderUi(private val screen:UniverseScreen) {
     private val panelTick=object:Runnable {
         override fun run(){
             if(closed||!foreground||testMode)return
-            panel.tick()
+            if(panel.tick() && panelSelected && panel.isLoading())updatePanelProgress(panel.status)
+            else updatePanelProgress(null)
             main.postDelayed(this,1000)
         }
     }
     private val panelPoll=object:Runnable {
         override fun run(){
             if(closed||!foreground||testMode)return
-            panelNetwork.execute{panel.open()}
-            main.postDelayed(this,60000)
+            panel.open(5_000)
+            main.postDelayed(this,5_000)
         }
     }
     fun panelSummary():String = if(testMode)"Device code unavailable" else
@@ -362,21 +398,22 @@ class ProviderUi(private val screen:UniverseScreen) {
         worker.execute {
             val cached=runCatching{manualRepository.cached()}.getOrNull()
             val http=runCatching{repository.login()?.allowHttp==true}.getOrDefault(false)
-            main.post{if(!closed&&startToken==generation&&!panelSelected){snapshot=cached;imageHttpAllowed=http;if(screen.page=="home")screen.home();refresh(false)}}
+            main.post{if(!closed&&startToken==generation&&!panelSelected){snapshot=cached;imageHttpAllowed=http;redrawBrowsePage();refresh(false)}}
         }
     }
     fun refresh(notify:Boolean=true) {
         if(testMode||busy||closed)return
         if(panelSelected){
             // Refresh secure policy before starting provider work, never bypass panel hides.
-            panelNetwork.execute{panel.open()}
-            // Initial panel loading owns its own worker and has not committed a login yet.
-            // Do not turn "Refresh" into an unrelated manual-provider/no-login failure.
-            if(panelRepository.login()==null)return
+            if(panelRepository.login()==null){
+                if(notify)panel.retryFailedImport() else panel.open(5_000)
+                return
+            }
+            panel.open(5_000)
         }
         val target=repository
         if(target.login()==null) {
-            panelNetwork.execute{panel.open()}
+            panel.open(5_000)
             return
         }
         busy=true
@@ -386,8 +423,10 @@ class ProviderUi(private val screen:UniverseScreen) {
             main.post {
                 busy=false
                 if(!closed&&token==generation){
-                    result.onSuccess{snapshot=it;if(screen.page=="home")screen.home();if(notify)toast("Playlist updated")}
-                    result.onFailure{if(notify)toast("Refresh failed. Saved playlist remains available.")}
+                    result.onSuccess{snapshot=it;redrawBrowsePage();if(notify)toast("Playlist updated")}
+                    result.onFailure { error ->
+                        if(notify) toast(if(error is ProviderFailure) error.message.orEmpty() else "Refresh failed. Saved playlist remains available.")
+                    }
                 }
             }
         }
@@ -441,7 +480,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val username=field(xtream,"Username","Your username")
         val password=field(xtream,"Password","Your password",true)
         val m3u=field(m3uGroup,"M3U playlist URL","https://provider.example/playlist.m3u")
-        val saved=if(!testMode && panel.ownsProvider)panel.configuredLogin else repository.login()
+        val saved=manualRepository.login() // Remote credentials never prefill the manual form.
         saved?.let{name.setText(it.name);server.setText(it.server);username.setText(it.username);password.setText(it.password);m3u.setText(it.m3uUrl)}
         var useM3u=false
         lateinit var xTab:Button;lateinit var mTab:Button
@@ -466,16 +505,45 @@ class ProviderUi(private val screen:UniverseScreen) {
         select(saved?.m3uUrl?.isNotBlank()==true)
         val http=CheckBox(context).apply{isChecked=saved?.allowHttp==true;text="Allow insecure HTTP (credentials may be exposed)";textSize=12f;buttonTintList=android.content.res.ColorStateList.valueOf(PremiumDialogs.accent(context));root.addView(this)}
         val help=PremiumDialogs.text(context,if(atlas)"استخدم HTTPS إذا كان متاحاً. تُحفظ بيانات الدخول مشفّرة على هذا الجهاز." else "Use HTTPS where supported. Credentials stay encrypted on this device.",12f);root.addView(help)
+        var suggestedXtream: ProviderLogin? = null
+        lateinit var useXtream: Button
+        useXtream=PremiumDialogs.button(context,if(atlas)"تجهيز بيانات Xtream" else "Fill Xtream details") {
+            suggestedXtream?.let { alternative ->
+                if(!useM3u || http.isChecked!=alternative.allowHttp)return@let
+                server.setText(alternative.server);username.setText(alternative.username);password.setText(alternative.password)
+                select(false)
+                suggestedXtream=null;useXtream.visibility=View.GONE
+                help.text=if(atlas)"إذا المزوّد بيدعم Xtream، اضغط ربط لتجربته." else "If your provider supports Xtream, press Connect to try it."
+            }
+        }.apply{visibility=View.GONE}
+        m3u.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) = Unit
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { suggestedXtream=null;useXtream.visibility=View.GONE }
+            override fun afterTextChanged(s:android.text.Editable?) = Unit
+        })
+        root.addView(useXtream,LinearLayout.LayoutParams(-2,PremiumDialogs.dp(context,48)))
         root.addView(PremiumDialogs.button(context,if(atlas)"إزالة القائمة المحفوظة" else "Remove saved playlist",danger=true){confirmRemove()},LinearLayout.LayoutParams(-2,PremiumDialogs.dp(context,48)))
         val scroll=ScrollView(context).apply{isFillViewport=false;addView(root)}
         val dialog=PremiumDialogs.builder(context).setTitle(if(atlas)"ربط قائمة القنوات" else "Connect playlist").setView(scroll).setNegativeButton(if(atlas)"إلغاء" else "Cancel",null)
             .setPositiveButton(if(atlas)"ربط" else "Connect",null).create()
         var connecting=false
+        playlistDialog=dialog
+        dialog.setOnDismissListener{if(playlistDialog===dialog)playlistDialog=null}
+        fun finishManualAttempt(){
+            connecting=false;busy=false;manualConnecting=false
+            if(deferredPanelUpdate && !closed && !testMode){
+                deferredPanelUpdate=false
+                handlePanelChange(panelRepository.cached(),panel.status)
+            }
+        }
         dialog.setOnShowListener{PremiumDialogs.style(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(connecting)return@setOnClickListener
             connecting=true
+            suggestedXtream=null;useXtream.visibility=View.GONE
             val login=ProviderLogin(name.text.toString().trim().ifBlank{runCatching{java.net.URI(if(useM3u)m3u.text.toString().trim() else server.text.toString().trim()).host}.getOrNull()?:"Playlist"},if(useM3u)"" else server.text.toString().trim(),if(useM3u)"" else username.text.toString().trim(),if(useM3u)"" else password.text.toString(),if(useM3u)m3u.text.toString().trim() else "",http.isChecked)
-            manualOverride=true
+            manualOverrideAt=if(testMode)0L else panel.remoteAssignment
+            manualConnecting=true
+            updatePanelProgress(null)
             if(panelSelected){playback.stop();panelSelected=false;generation++;detailGeneration++;snapshot=null}
             busy=true;help.text="Connecting…";dialog.getButton(-1).isEnabled=false
             val target=repository
@@ -485,7 +553,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                     if(!connecting || !dialog.isShowing)return
                     val seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000
                     help.text=target.progress+" · "+seconds+"s"
-                    if(seconds>=95){target.cancelConnect();generation++;connecting=false;busy=false;help.text="Connection timed out. Please retry.";dialog.getButton(-1).isEnabled=true;return}
+                    if(seconds >= if(login.m3uUrl.isNotBlank()) 605 else 95){target.cancelConnect();generation++;finishManualAttempt();help.text="Connection timed out. Please retry.";dialog.getButton(-1).isEnabled=true;return}
                     main.postDelayed(this,500)
                 }
             }
@@ -494,18 +562,26 @@ class ProviderUi(private val screen:UniverseScreen) {
             Thread({
                 val result=runCatching{target.connect(login)}
                 main.post{
-                    connecting=false;busy=false
-                    if(!closed&&generation==token){
+                    if(!closed&&generation==token&&connecting){
                         result.onSuccess{
                             snapshot=it;imageHttpAllowed=login.allowHttp;recents.clear();saveState()
                             password.text.clear();m3u.text.clear();dialog.dismiss();screen.home()
                         }
-                        result.onFailure{help.text=it.message ?: "Connection failed.";dialog.getButton(-1).isEnabled=true}
+                        result.onFailure{ error ->
+                            help.text=error.message ?: "Connection failed."
+                            if(error is ProviderHttpFailure && error.status == 884 && useM3u && m3u.text.toString().trim()==login.m3uUrl && http.isChecked==login.allowHttp) {
+                                suggestedXtream=ProviderRepository.xtreamFormFromM3u(login)
+                                if(suggestedXtream!=null)useXtream.visibility=View.VISIBLE
+                            }
+                            dialog.getButton(-1).isEnabled=true
+                        }
+                        finishManualAttempt()
                     }
                 }
             },"playlist-connect").start()
         }}
-        dialog.setOnCancelListener{repository.cancelConnect();busy=false;generation++}
+        fun cancelManualAttempt(){if(connecting){manualRepository.cancelConnect();generation++;finishManualAttempt()}}
+        dialog.setOnCancelListener{cancelManualAttempt()}
         dialog.show()
         if(atlas)dialog.window?.let{window->
             val metrics=context.resources.displayMetrics
@@ -519,7 +595,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 setTextColor(0xffe9bd70.toInt());background=PremiumDialogs.surface(context,0xff1b2541.toInt(),0xff6c5833.toInt())
             }
         }
-        dialog.getButton(-2)?.setOnClickListener{repository.cancelConnect();busy=false;generation++;dialog.dismiss()}
+        dialog.getButton(-2)?.setOnClickListener{cancelManualAttempt();dialog.dismiss()}
         if(atlas)dialog.window?.decorView?.layoutDirection=View.LAYOUT_DIRECTION_LTR
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
@@ -665,9 +741,10 @@ class ProviderUi(private val screen:UniverseScreen) {
         val serial=indexSerial
         val work={
             val values=index.select(key.kind,key.category,fav,recent)
-            val available=values.map{it.id}
-            if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
+            if(BrowseIndex.isPacked(values))BrowseIndex.orderedPacked(values,key.draft?:mediaOrder.saved(scope))
+            else if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
             else {
+                val available=values.map{it.id}
                 val ids=key.draft?.let{MediaOrder.merge(it,available)}?:mediaOrder.ids(scope,available)
                 BrowseIndex.ordered(values,ids)
             }
@@ -1054,7 +1131,9 @@ class ProviderUi(private val screen:UniverseScreen) {
             val load=runCatching{selectedRepository.prepareEpisodes(e)}.getOrNull()?:return
             worker.execute{
                 if(closed || detailToken!=detailGeneration)return@execute
-                val cached=runCatching{selectedRepository.cachedEpisodes(e)}.getOrDefault(emptyList())
+                val cached=runCatching{
+                    if (selectedRepository.login()?.m3uUrl?.isNotBlank() == true) emptyList() else selectedRepository.cachedEpisodes(e)
+                }.getOrDefault(emptyList())
                 if(cached.isNotEmpty())main.post{if(!closed&&detailToken==detailGeneration&&selected?.id==id&&screen.page=="series-detail"){episodeList=cached;if(!full)renderEpisodes()}}
                 val result=runCatching{load()}
                 main.post{if(!closed&&detailToken==detailGeneration&&selected?.id==id&&screen.page=="series-detail"){
@@ -1098,7 +1177,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val episodePage=if(harak)6 else 10
         seasonOffset=seasonOffset.coerceIn(0,maxOf(0,seasons.size-seasonPage))
         val rows=seasons.drop(seasonOffset).take(seasonPage).mapIndexed{i,n->
-            button(if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
+            button(if(n<0) { if(harak||atlas)"بلا موسم محدّد" else "Unspecified season" } else if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
                 v.setOnKeyListener{_,key,event->if(event.action!=0)false
                 else if(key==(if(harak)22 else 20)&&i==seasonPage-1&&seasonOffset+seasonPage<seasons.size){seasonOffset++;nextSeasonFocus=seasonPage-1;renderEpisodes();true}
                 else if(key==(if(harak)21 else 19)&&i==0&&seasonOffset>0){seasonOffset--;nextSeasonFocus=0;renderEpisodes();true}else false}
@@ -1329,6 +1408,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         endedPlaybackKey=""
         playback.play(entry,resumePositionMs)
     }
-    fun stop(){moving=null;clearMoveInput();foreground=false;main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);detailGeneration++;playback.stop();if(full){full=false;screen.home()}}
-    fun close(){moving=null;clearMoveInput();closed=true;if(!testMode)panel.close();panelNetwork.shutdownNow();panelLoads.shutdownNow();main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);generation++;playback.stop();pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear();worker.shutdownNow()}
+    fun stop(){moving=null;clearMoveInput();foreground=false;updatePanelProgress(null);main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);detailGeneration++;playback.stop();if(full){full=false;screen.home()}}
+    fun close(){moving=null;clearMoveInput();closed=true;playlistDialog?.dismiss();updatePanelProgress(null);if(!testMode)panel.close();panelNetwork.shutdownNow();panelLoads.shutdownNow();main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);generation++;playback.stop();pictures.forEach{com.bumptech.glide.Glide.with(context).clear(it)};pictures.clear();worker.shutdownNow()}
 }

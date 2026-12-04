@@ -66,7 +66,8 @@ internal object MediaQuickSearch {
             val name = entry.name.trim().lowercase(Locale.ROOT)
             if (!name.contains(q)) continue
             if (name.startsWith(q)) {
-                if (prefixes.size < limit) prefixes += entry
+                prefixes += entry
+                if (prefixes.size == limit) return prefixes
             } else if (contains.size < limit) contains += entry
         }
         if (prefixes.size >= limit) return prefixes

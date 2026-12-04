@@ -60,7 +60,7 @@ public final class PanelClient {
         long wait=Math.max(base,Math.min(86400L,Math.max(0,seconds))*1000L);
         state.put("attempts",attempts).put("next",clock.now()+wait+random.nextInt(1001)); save();
     }
-    private void resetBackoff() throws Exception { state.put("attempts",0).put("next",clock.now()+60000L); save(); }
+    private void resetBackoff(long interval) throws Exception { state.put("attempts",0).put("next",clock.now()+interval); save(); }
     private void validateResponse(JSONObject r) throws Exception {
         if(r.has("device_code")&&!state.getString("code").equals(r.getString("device_code"))) throw new Exception("mismatch");
         if(r.has("app_type")&&!"universe".equals(r.getString("app_type"))) throw new Exception("mismatch");
@@ -68,7 +68,9 @@ public final class PanelClient {
     /** Cache-first, one refresh per call. Offline cache allowed for at most 24h and never past server expiry.
      * Denial is authoritative. Exceptions and secrets are deliberately never forwarded/logged.
      */
-    public synchronized void open() {
+    public void open() { open(60000L); }
+    public synchronized void open(long interval) {
+        interval = Math.max(5000L, interval);
         try {
             load(); save(); // Reassert durability even after a previous write failure.
             JSONObject cached=state.optJSONObject("cache");
@@ -101,13 +103,13 @@ public final class PanelClient {
                         stop("invalid_config"); defer(null); return;
                     }
                     state.put("everActive",true).put("pendingProof",false).put("cache",r).put("cachedAt",now);
-                    state.remove("blocked"); resetBackoff();
+                    state.remove("blocked"); resetBackoff(interval);
                     freshDelivery=true;
                     try { listener.onConfig(new JSONObject(r.toString())); } finally { freshDelivery=false; }
                     return;
                 case "pending":
                     if(state.optBoolean("everActive")) { stop("pairing_required"); return; }
-                    state.put("pendingProof",true); stop("pending"); resetBackoff(); return;
+                    state.put("pendingProof",true); stop("pending"); resetBackoff(interval); return;
                 case "registration_expired":
                     stop(status);
                     // Server guarantees only never-activated, playlist-free registrations expire.
@@ -118,7 +120,7 @@ public final class PanelClient {
                 case "rate_limited": defer(r); return;
                 case "inactive": case "expired": case "unauthorized":
                     // Inactive is NOT proof of never activated.
-                    state.put("pendingProof",false); stop(status); resetBackoff(); return;
+                    state.put("pendingProof",false); stop(status); resetBackoff(interval); return;
                 default: stop("pairing_required"); defer(null);
             }
         } catch(Exception ignored) {
