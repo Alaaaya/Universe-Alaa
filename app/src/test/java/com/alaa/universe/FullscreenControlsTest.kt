@@ -152,6 +152,31 @@ class FullscreenControlsTest {
   assertTrue(p.back())
   controller.pause().stop().destroy();repo.clear()
  }
+ @Test fun atlasDrawerFitsSixDigitChannelNumbersInBothDensities(){
+  val a=Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+  val channels=List(100000){ MediaEntry("${it+1}","Channel ${it+1}","news","live") }
+  val out=File("build/test-artifacts/atlas-drawer-100k").apply{mkdirs()}
+  for(roomy in listOf(false,true)){
+   var selected:String?=null
+   val overlay=ChannelOverlay(a,channels,"100000",0xffe9bd70.toInt(),{selected=it.id},{},{_,_->},roomy)
+   a.setContentView(overlay);layout(overlay)
+   val number=overlay.findViewWithTag<TextView>("atlas-drawer-number-99999")
+   assertEquals("100000",number.text.toString())
+   assertTrue("Last channel number must fit in its column",number.paint.measureText(number.text.toString())<=number.width)
+   assertEquals(if(roomy)7 else 10,all(overlay).count{it.tag?.toString()?.startsWith("atlas-drawer-row-")==true})
+   assertNotNull(overlay.findViewWithTag<View>("atlas-drawer-current-99999"))
+   assertTrue(overlay.findViewWithTag<View>("atlas-drawer-row-99999").requestFocus())
+   assertEquals("100000، Channel 100000",overlay.findFocus()?.contentDescription)
+   val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);overlay.draw(Canvas(b))
+   File(out,if(roomy)"roomy.png" else "compact.png").outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)};b.recycle()
+   overlay.key(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP))
+   assertEquals("99999، Channel 99999",overlay.findFocus()?.contentDescription)
+   assertNotNull(overlay.findViewWithTag<View>("atlas-drawer-current-99999"))
+   overlay.key(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER))
+   assertEquals("99999",selected)
+  }
+  a.finish()
+ }
  @Test fun timesAreSafe(){
   assertEquals("00:00",FullscreenControls.clock(-1))
   assertEquals("09:49",FullscreenControls.clock(589000))

@@ -60,7 +60,7 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         Atlas.block(stage,panelX,panelY,panelW,panelH,0xed161416.toInt(),24f,divider)
         val back=BackButton.add(stage,gold,close)
         stage.place(back,44,32,55,55)
-        Atlas.label(stage,"جميع القنوات",126,32,510,55,32f,gold,true).gravity=Gravity.CENTER
+        Atlas.label(stage,"القنوات",126,32,510,55,32f,gold,true).gravity=Gravity.CENTER
         Atlas.icon(stage,R.drawable.ic_live_tv,696,42,36,gold)
         Atlas.block(stage,49,101,682,1,divider)
         stage.swipe={x,y,dx,dy->
@@ -83,11 +83,11 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                     addState(intArrayOf(),Atlas.shape(if(onAir)0x523c2e20 else 0x00161416,17f))
                 }
                 addOnLayoutChangeListener { v,_,t,_,b,_,ot,_,ob ->
-                    if(b-t!=ob-ot){val scale=(b-t).toFloat()/rowH;v.setPadding((172*scale).toInt(),0,((if(onAir)70 else 18)*scale).toInt(),0)}
+                    if(b-t!=ob-ot){val scale=(b-t).toFloat()/rowH;v.setPadding((204*scale).toInt(),0,((if(onAir)64 else 18)*scale).toInt(),0)}
                 }
                 setOnClickListener{choose(entry)}
             }
-            Atlas.label(stage,number,57,y,66,rowH,28f,gold,true,right=false).apply {
+            Atlas.label(stage,number,59,y,108,rowH,26f,gold,true,right=false).apply {
                 gravity=Gravity.CENTER;tag="atlas-drawer-number-$index";importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val logo=ImageView(context).apply {
@@ -96,11 +96,15 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                 addOnLayoutChangeListener { v,_,t,_,b,_,ot,_,ob -> if(b-t!=ob-ot){val pad=(b-t)/9;v.setPadding(pad,pad,pad,pad)} }
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            stage.put(logo,137,y+(rowH-58)/2,58,58);bindLogo(entry,logo)
-            Atlas.block(stage,205,y+(rowH-54)/2,1,54,divider)
+            stage.put(logo,175,y+(rowH-58)/2,58,58);bindLogo(entry,logo)
+            Atlas.block(stage,243,y+(rowH-54)/2,1,54,divider)
             if(onAir){
-                // Indicates the current channel, not measured signal strength.
-                listOf(12,19,27,36).forEachIndexed{bar,height->Atlas.block(stage,682+bar*10,y+(rowH+56)/2-height,5,height,gold,2f)}
+                val marker=FullscreenControls.Control(context,"play",gold).apply {
+                    isFocusable=false;isClickable=false
+                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    tag="atlas-drawer-current-$index"
+                }
+                stage.put(marker,685,y+(rowH-38)/2,38,38)
             }
             if(i<atlasPage-1)Atlas.block(stage,58,y+rowH+1,663,1,divider)
             if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
