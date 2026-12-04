@@ -7,6 +7,19 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
     private val groups: Map<Pair<String, String>, List<MediaEntry>>
     val categories = snapshot.categories.filter(categoryAllows).groupBy { it.kind }
     val home: List<MediaEntry>
+    // Computed once on the indexing worker, not by scanning the catalogue on a UI click.
+    private val sortData = mutableMapOf<String, Int>()
+    private fun noteSortData(entry: MediaEntry) {
+        var flags = sortData[entry.kind] ?: 0
+        if (entry.releaseYear != null) flags = flags or 1
+        if (entry.addedTimestamp != null) flags = flags or 2
+        if (entry.viewCount != null) flags = flags or 4
+        if (flags != 0) sortData[entry.kind] = flags
+    }
+    fun hasSortData(kind: String, sort: String): Boolean {
+        val flag = when (sort) { "year" -> 1; "newest" -> 2; "popular" -> 4; else -> return false }
+        return (sortData[kind] ?: 0) and flag != 0
+    }
     init {
         val rows = snapshot.entries
         if (rows is PackedM3uEntries) {
@@ -16,6 +29,7 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             val featured = ArrayList<MediaEntry>(6)
             rows.forEachIndexed { i, entry ->
                 if (entry.kind == "episode" || !allows(entry)) return@forEachIndexed
+                noteSortData(entry)
                 visible.add(i)
                 byKind.getOrPut(entry.kind) { Positions() }.add(i)
                 byGroup.getOrPut(entry.kind) { linkedMapOf() }.getOrPut(entry.categoryId) { Positions() }.add(i)
@@ -29,6 +43,7 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             home = featured
         } else {
             all = rows.filter { it.kind != "episode" && allows(it) }
+            all.forEach(::noteSortData)
             kinds = all.groupBy { it.kind }
             // Preserve primary-category semantics; categoryIds is ownership, not a UI duplicate.
             groups = all.groupBy { it.kind to it.categoryId }

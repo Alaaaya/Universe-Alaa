@@ -21,6 +21,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     var homeTheme=context.getSharedPreferences("appearance",0).getString("home","classic")!!
     var arabic=false
     var fixedClock:String?=null
+    internal var fixedPrayerDate:Date?=null
+    internal var fixedHomeDate:Date?=null
     var page="home";private set
     var drawer=false;private set
     var fullscreen=false;private set
@@ -67,6 +69,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         v.nextFocusLeftId=v.id;v.nextFocusRightId=v.id
     }}
     private fun clock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date())
+    private fun homeDate()=if(fixedClock!=null)"28 October 2026" else SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(fixedHomeDate?:Date())
     private fun mark(x:Int,y:Int,size:Int) {stage.put(AlaaMark(context,if(theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt()),x,y,size,size)}
     private fun icon(res:Int,x:Int,y:Int,w:Int,h:Int) {stage.put(ImageView(context).apply{setImageResource(res);setColorFilter(if(theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt());scaleType=ImageView.ScaleType.FIT_CENTER},x,y,w,h)}
     private fun ids():List<Int> = order.filter{when(selectedCategory){1->it in favorites;2->it in recents;0->true;else->it%7==selectedCategory-3}}
@@ -78,9 +81,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             homeIndex=i;when(i){0->categories();1->catalogue(false);2->catalogue(true);3->themeDialog();4->provider.loginDialog();5->provider.refresh()}
         };return}
         text(provider.snapshot?.name?:"Not connected",54,43,250,38,25f,0xff9aaec8.toInt())
-        text(clock(),338,43,180,38,25f,0xff9aaec8.toInt())
-        val date=if(fixedClock!=null)"28 October 2026" else SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(Date())
-        text(date,54,85,270,34,22f,0xff8096b4.toInt())
+        text(clock(),338,43,180,38,25f,0xff9aaec8.toInt()).tag="classic-home-clock"
+        text(homeDate(),54,85,270,34,22f,0xff8096b4.toInt()).tag="classic-home-date"
         text("—",338,85,160,34,22f,0xff8096b4.toInt())
         text(if(arabic)"الأيام المتبقية  "+daysLeft() else "(Days Left: "+daysLeft()+")",54,137,440,35,22f,0xff8096b4.toInt())
         stage.put(View(context).apply{setBackgroundColor(0x40738ba8)},314,47,1,72)
@@ -107,7 +109,13 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private var prayerTickCount=0
     private val prayerTick=object:Runnable{
         override fun run(){
-            if(homeTheme=="prayer"&&page=="home")updatePrayerDisplay()
+            if(page=="home") {
+                if(homeTheme=="prayer") updatePrayerDisplay()
+                else {
+                    findViewWithTag<TextView>("classic-home-clock")?.text=clock()
+                    findViewWithTag<TextView>("classic-home-date")?.text=homeDate()
+                }
+            }
             if(++prayerTickCount%15==0)PrayerTimes.refresh(context){post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
             postDelayed(this,60000)
         }
@@ -119,8 +127,10 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     override fun onDetachedFromWindow(){removeCallbacks(prayerTick);super.onDetachedFromWindow()}
     private fun glass(color:Int,stroke:Int,radius:Float=24f)=surface(color,stroke).apply{cornerRadius=radius}
     private fun prayerClock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.US).apply{timeZone=TimeZone.getTimeZone("Europe/Berlin")}.format(Date())
+    private fun prayerDate()=SimpleDateFormat("dd MMMM yyyy",Locale.ENGLISH).apply{timeZone=TimeZone.getTimeZone("Europe/Berlin")}.format(fixedPrayerDate?:Date())
     private fun updatePrayerDisplay(){
         findViewWithTag<TextView>("prayer-clock")?.text=prayerClock()
+        findViewWithTag<TextView>("prayer-date")?.text=prayerDate()
         val state=PrayerTimes.snapshot(context)
         for(i in 0..4){
             findViewWithTag<TextView>("prayer-time-value-$i")?.text=state?.values?.get(i)?:"--:--"
@@ -140,8 +150,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         stage.put(View(context).apply{background=glass(0xd00b1429.toInt(),0xff59bfff.toInt(),35f)},24,22,1872,176)
         text("AP",49,52,100,105,48f,Color.WHITE,true).apply{background=glass(0x99465478.toInt(),0x6673a6c6);typeface=Typeface.DEFAULT_BOLD}
         text(provider.snapshot?.name?:"Not connected",174,46,340,39,29f,Color.WHITE)
-        val df=SimpleDateFormat("dd MMMM yyyy",Locale.ENGLISH).apply{timeZone=TimeZone.getTimeZone("Europe/Berlin")}
-        text(df.format(Date()),174,91,350,30,22f,Color.WHITE)
+        text(prayerDate(),174,91,350,30,22f,Color.WHITE).tag="prayer-date"
         stage.put(View(context).apply{background=surface(0x8887cfff.toInt())},532,54,2,100)
         text("(Days Left: "+daysLeft()+")",174,135,340,30,21f,Color.WHITE)
         text(prayerClock(),560,58,250,75,56f,Color.WHITE,true).apply{tag="prayer-clock";typeface=Typeface.DEFAULT_BOLD}
@@ -226,13 +235,14 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         Atlas.block(stage,1007,251,872,740,Atlas.panel,25f,Atlas.line)
         Atlas.block(stage,41,251,934,337,Atlas.panel,25f,Atlas.line)
         Atlas.block(stage,54,628,908,333,Atlas.panel,28f,Atlas.line)
-        Atlas.chip(stage,"ATLAS",84,660,138,43)
+        val prayerActive=homeTheme=="prayer"
+        Atlas.chip(stage,if(prayerActive)"PRAYER" else "ATLAS",84,660,138,43)
         Atlas.icon(stage,R.drawable.ic_settings,847,675,58)
-        Atlas.label(stage,"أطلس",255,668,555,68,50f,Atlas.fg,true)
+        Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",255,668,555,68,50f,Atlas.fg,true)
         Atlas.label(stage,"الثيم النشط",190,739,620,48,29f,Atlas.mint,true)
         Atlas.label(stage,"واجهة عربية للريموت واللمس",166,843,733,55,31f,Atlas.muted)
         val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas").mapIndexed{i,title->
-            Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==3){selectAppearance(i)}
+            Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==if(prayerActive)1 else 3){selectAppearance(i)}
         }
         val tools=listOf(
             Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,86,34f){provider.loginDialog()},
@@ -244,8 +254,16 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         tools.forEachIndexed{i,v->v.nextFocusRightId=themes[i].id}
         tools.first().nextFocusUpId=back.id;themes.first().nextFocusUpId=back.id
         stage.mirrorAtlasScene()
+        // Mirroring places the columns, but Arabic in this screen still reads right-aligned.
+        // Keep the LTR brand chips and focus graph untouched.
+        for (i in 0 until stage.childCount) {
+            val label=stage.getChildAt(i) as? android.widget.TextView ?: continue
+            if (label.text.any { it in '\u0600'..'\u06ff' || it in '\u0750'..'\u077f' || it in '\u08a0'..'\u08ff' }) {
+                label.gravity=(label.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK.inv()) or android.view.Gravity.RIGHT
+            }
+        }
         back.nextFocusDownId=themes.first().id;back.nextFocusRightId=tools.first().id
-        focus(themes.first())
+        focus(themes[if(prayerActive)1 else 3])
     }
     private fun daysLeft()=provider.snapshot?.let{it.expires?.let{_->it.daysLeft(System.currentTimeMillis()).toString()}?:"Unlimited / unknown"}?:"—"
     fun categories() {

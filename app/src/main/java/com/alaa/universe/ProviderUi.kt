@@ -112,13 +112,13 @@ class ProviderUi(private val screen:UniverseScreen) {
         val choices=arrayOf("ترتيب افتراضي","سنة الإصدار · الأحدث أولاً","الإضافات الأحدث أولاً","الأكثر مشاهدة")
         PremiumDialogs.builder(context).setTitle("ترتيب ${if(kind=="movie")"الأفلام" else "المسلسلات"}").setItems(choices){_,which->
             val value=listOf("default","year","newest","popular")[which]
-            if(value=="popular" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.viewCount!=null}){
+            if(value=="popular" && browseIndex?.hasSortData(kind,"popular") != true){
                 toast("المصدر ما بيوفر بيانات المشاهدات؛ ما في ترتيب شعبية موثوق.");return@setItems
             }
-            if(value=="year" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.releaseYear!=null}){
+            if(value=="year" && browseIndex?.hasSortData(kind,"year") != true){
                 toast("المصدر ما بيوفر سنة إصدار للمحتوى؛ ما في ترتيب سنة موثوق.");return@setItems
             }
-            if(value=="newest" && browseIndex?.all.orEmpty().none{it.kind==kind&&it.addedTimestamp!=null}){
+            if(value=="newest" && browseIndex?.hasSortData(kind,"newest") != true){
                 toast("المصدر ما بيوفر تاريخ الإضافة؛ ما في ترتيب أحدث موثوق.");return@setItems
             }
             sortPrefs.edit().putString(sortKey(kind),value).apply();orderRevision++;browseLists.clear();browse(kind,categoryOnlyView)
