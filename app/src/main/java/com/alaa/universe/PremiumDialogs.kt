@@ -12,8 +12,9 @@ import android.widget.*
 
 /** A shared native dialog skin. Platform dialog behavior, our surfaces and focus system. */
 object PremiumDialogs {
-    fun accent(c:Context):Int=when(c.getSharedPreferences("appearance",0).getString("theme","red")){
-        "harak"->Harak.GOLD;"gold"->0xffd8b602.toInt();"blue","royal"->0xff518df4.toInt();else->0xffed3446.toInt()
+    fun accent(c:Context):Int=when(c.getSharedPreferences("appearance",0).getString("theme",if(c.packageName.endsWith(".atlaspreview")) Atlas.ID else "harak")){
+        "harak"->Harak.GOLD;Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt()
+        "gold"->0xffd8b602.toInt();"blue","royal"->0xff518df4.toInt();else->0xffed3446.toInt()
     }
     fun dp(c:Context,n:Int)=(n*c.resources.displayMetrics.density).toInt()
     fun surface(c:Context,color:Int,stroke:Int=0x334f6077):GradientDrawable=GradientDrawable().apply{
@@ -21,6 +22,7 @@ object PremiumDialogs {
     }
     fun focus(c:Context,primary:Boolean=false,danger:Boolean=false)=StateListDrawable().apply{
         val a=if(danger)0xffff747e.toInt() else accent(c)
+        addState(intArrayOf(-android.R.attr.state_enabled),surface(c,0xff202c3d.toInt()))
         addState(intArrayOf(android.R.attr.state_focused),surface(c,if(primary)a else 0xff29364a.toInt(),Color.WHITE))
         addState(intArrayOf(android.R.attr.state_pressed),surface(c,0xff34435a.toInt(),a))
         addState(intArrayOf(),surface(c,if(primary)(a and 0x00ffffff or 0xff000000.toInt()) else 0xff202c3d.toInt(),if(primary||danger)a else 0x334f6077))
@@ -29,9 +31,10 @@ object PremiumDialogs {
         text=value;textSize=size;setTextColor(0xffc4cedf.toInt());textDirection=View.TEXT_DIRECTION_FIRST_STRONG
         setPadding(0,dp(c,8),0,dp(c,8))
     }
-    private fun ink(c:Context)=if(accent(c)==0xffe50914.toInt())Color.WHITE else 0xff090e17.toInt()
+    private fun buttonInk(color:Int)=ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),intArrayOf(0xffaab7ca.toInt(),color))
+    private const val DARK_INK=0xff090e17.toInt()
     fun button(c:Context,label:String,primary:Boolean=false,danger:Boolean=false,action:()->Unit)=Button(c).apply{
-        text=label;isAllCaps=false;textSize=14f;setTextColor(if(danger)0xffff929b.toInt() else if(primary)ink(c) else Color.WHITE)
+        text=label;isAllCaps=false;textSize=14f;setTextColor(buttonInk(if(primary)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE))
         typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);background=focus(c,primary,danger)
         minimumHeight=dp(c,48);minHeight=dp(c,48);isFocusable=true;setPadding(dp(c,16),0,dp(c,16),0)
         setOnClickListener{action()}
@@ -48,7 +51,6 @@ object PremiumDialogs {
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);attributes=attributes.apply{dimAmount=.72f}
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             val bounds=c.resources.displayMetrics
-            val availableHeight=(bounds.heightPixels*.88f).toInt()
             decorView.setPadding(dp(c,8),dp(c,8),dp(c,8),dp(c,8))
             setLayout(minOf(dp(c,660),(bounds.widthPixels*.90f).toInt()),WindowManager.LayoutParams.WRAP_CONTENT)
             decorView.minimumHeight=0
@@ -66,7 +68,7 @@ object PremiumDialogs {
         listOf(-1,-2,-3).forEach{which->d.getButton(which)?.let{b->
             val danger=b.text.toString().contains("Remove",true)
             b.isAllCaps=false;b.textSize=14f;b.background=focus(c,which == -1,danger)
-            b.setTextColor(if(danger)0xffff929b.toInt() else if(which == -1)ink(c) else Color.WHITE)
+            b.setTextColor(buttonInk(if(which == -1)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE))
             b.minHeight=dp(c,48);b.minimumHeight=dp(c,48);b.includeFontPadding=true;b.setPadding(dp(c,16),0,dp(c,16),0)
             (b.layoutParams as? ViewGroup.MarginLayoutParams)?.let{it.setMargins(dp(c,4),dp(c,8),dp(c,4),dp(c,16));b.layoutParams=it}
         }}

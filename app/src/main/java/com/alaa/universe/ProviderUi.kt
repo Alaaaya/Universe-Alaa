@@ -447,7 +447,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         connectDialog?.takeIf{it.isShowing}?.let{return}
         if(busy){toast("Playlist is updating");return}
         val phone=PhoneInput.enabled(context)
-        val ar=atlas||(phone&&(screen.arabic||harak))
+        val ar=atlas||screen.arabic||harak
         fun L(en:String,arb:String)=if(ar)arb else en
         val root=LinearLayout(context).apply{
             orientation=LinearLayout.VERTICAL
@@ -546,7 +546,12 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(phone){listOf(xTab,mTab).forEach{it.minimumHeight=0;it.minHeight=0;it.textSize=13f;it.setPadding(PremiumDialogs.dp(context,8),0,PremiumDialogs.dp(context,8),0)}}
         select(saved?.m3uUrl?.isNotBlank()==true)
         val http=CheckBox(context).apply{isChecked=saved?.allowHttp==true;text=L("Allow insecure HTTP (credentials may be exposed)","السماح باتصال HTTP غير الآمن (قد يكشف بيانات الدخول)");textSize=12f;buttonTintList=android.content.res.ColorStateList.valueOf(PremiumDialogs.accent(context));root.addView(this)}
-        val help=PremiumDialogs.text(context,if(ar)"استخدم HTTPS إذا كان متاحاً. تُحفظ بيانات الدخول مشفّرة على هذا الجهاز." else "Use HTTPS where supported. Credentials stay encrypted on this device.",12f);if(phone){help.includeFontPadding=true;help.setPadding(0,PremiumDialogs.dp(context,3),0,PremiumDialogs.dp(context,5))};if(!phone)root.addView(help)
+        val help=PremiumDialogs.text(context,L("Use HTTPS where supported. Credentials stay encrypted on this device.","استخدم HTTPS إذا كان متاحاً. تُحفظ بيانات الدخول مشفّرة على هذا الجهاز."),12f).apply{
+            tag="playlist-connection-status"
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            if(phone){visibility=View.GONE;setPadding(0,PremiumDialogs.dp(context,3),0,PremiumDialogs.dp(context,5))}
+        }
+        root.addView(help)
         if(saved!=null&&!phone)root.addView(PremiumDialogs.button(context,if(ar)"إزالة القائمة المحفوظة" else "Remove saved playlist",danger=true){confirmRemove()},LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,if(phone)40 else 48)))
         val scroll=ScrollView(context).apply{isFillViewport=false}
         var phonePos:Button?=null;var phoneNeg:Button?=null
@@ -592,6 +597,12 @@ class ProviderUi(private val screen:UniverseScreen) {
         connectDialog=dialog
         playlistDialog=dialog
         var connecting=false
+        fun showStatus(text:String,error:Boolean=false){
+            help.visibility=View.VISIBLE
+            help.setTextColor(if(error)0xffffaeb7.toInt() else 0xffe9edf6.toInt())
+            if(help.text.toString()!=text)help.text=text
+            if(error)help.post { if(dialog.isShowing) help.requestRectangleOnScreen(android.graphics.Rect(0,0,help.width,help.height),false) }
+        }
         val activationTick=object:Runnable {
             override fun run(){
                 if(!dialog.isShowing||closed||(!foreground&&!testMode))return
@@ -615,22 +626,38 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         dialog.setOnShowListener{PremiumDialogs.style(dialog);pos()!!.setOnClickListener{
             if(connecting)return@setOnClickListener
-            connecting=true
             val login=ProviderLogin(name.text.toString().trim().ifBlank{runCatching{java.net.URI(if(useM3u)m3u.text.toString().trim() else server.text.toString().trim()).host}.getOrNull()?:"Playlist"},if(useM3u)"" else server.text.toString().trim(),if(useM3u)"" else username.text.toString().trim(),if(useM3u)"" else password.text.toString(),if(useM3u)m3u.text.toString().trim() else "",http.isChecked)
+            // Validate before switching away from any working playlist or starting network I/O.
+            if(useM3u && login.m3uUrl.isBlank()){
+                showStatus(L("Enter the M3U playlist URL.","أدخل رابط قائمة M3U."),true);return@setOnClickListener
+            }
+            try { ProviderRepository.validateLogin(login) } catch(error:IllegalArgumentException){
+                val message=when(error.message){
+                    "Credentials required."->L("Enter the username and password.","أدخل اسم المستخدم وكلمة المرور.")
+                    "Server URL must not contain a query."->L("Enter the server address without query parameters.","أدخل عنوان الخادم بدون معاملات الرابط.")
+                    else->L("Check the playlist URL or server address. Use HTTPS when available.","تحقّق من رابط القائمة أو عنوان الخادم. استخدم HTTPS إن كان متاحاً.")
+                }
+                showStatus(message,true);return@setOnClickListener
+            }
+            connecting=true
             manualOverrideAt=if(testMode)0L else panel.remoteAssignment
             manualConnecting=true
             updatePanelProgress(null)
             if(panelSelected){playback.stop();panelSelected=false;generation++;detailGeneration++;snapshot=null}
-            busy=true;help.text="Connecting…";pos()!!.isEnabled=false
+            busy=true;showStatus(L("Connecting…","جارٍ الاتصال…"));pos()!!.isEnabled=false
             val target=repository
             val started=android.os.SystemClock.elapsedRealtime()
             val progressTick=object:Runnable {
                 override fun run() {
                     if(!connecting || !dialog.isShowing)return
                     val seconds=(android.os.SystemClock.elapsedRealtime()-started)/1000
-                    help.text=target.progress+" · "+seconds+"s"
-                    if(phone)deviceStatus.text=help.text
-                    if(seconds >= if(login.m3uUrl.isNotBlank()) 605 else 95){target.cancelConnect();generation++;finishManualAttempt();help.text="Connection timed out. Please retry.";if(phone)deviceStatus.text=help.text;pos()!!.isEnabled=true;return}
+                    val progress=target.progress
+                    if(ar)showStatus(when {
+                        progress.startsWith("Saving ")->"جارٍ حفظ القائمة…"
+                        progress.startsWith("Reading playlist")||progress.startsWith("Loading ")->"جارٍ تحميل القنوات…"
+                        else->"جارٍ الاتصال بالخادم…"
+                    }) else showStatus(progress.takeUnless{it.startsWith("Ready")} ?: "Connecting…")
+                    if(seconds >= if(login.m3uUrl.isNotBlank()) 605 else 95){target.cancelConnect();generation++;finishManualAttempt();showStatus(L("Connection timed out. Please retry.","انتهت مهلة الاتصال. حاول مجدداً."),true);pos()!!.isEnabled=true;return}
                     main.postDelayed(this,500)
                 }
             }
@@ -645,7 +672,21 @@ class ProviderUi(private val screen:UniverseScreen) {
                             snapshot=it;imageHttpAllowed=login.allowHttp;recents.clear();saveState()
                             password.text.clear();m3u.text.clear();dialog.dismiss();screen.home()
                         }
-                        result.onFailure{help.text=it.message ?: "Connection failed.";if(phone)deviceStatus.text=help.text;pos()!!.isEnabled=true;finishManualAttempt()}
+                        result.onFailure{error->
+                            val message=error.message.orEmpty()
+                            showStatus(if(!ar)message.ifBlank{"Connection failed."} else when {
+                                error is ProviderHttpFailure->"رفض خادم القائمة الطلب (HTTP ${error.status}). تحقّق من الرابط أو تواصل مع المزوّد."
+                                message.startsWith("Invalid provider URL")->"تحقّق من رابط القائمة أو عنوان الخادم. استخدم HTTPS إن كان متاحاً."
+                                message=="Credentials required."->"أدخل اسم المستخدم وكلمة المرور."
+                                message.startsWith("The server TLS certificate")->"تعذّر التحقّق من شهادة أمان الخادم. تواصل مع المزوّد."
+                                message.startsWith("Playlist has no supported streams")->"ما في قنوات قابلة للتشغيل في القائمة. تأكّد من روابط البث مع المزوّد."
+                                message.startsWith("The server did not return")->"الخادم لم يُرجع قائمة M3U. تحقّق من الرابط."
+                                message.contains("timed out")->"انتهت مهلة الاتصال. حاول مجدداً."
+                                message.startsWith("Server hostname")->"لم يتم العثور على الخادم. تحقّق من الرابط والاتصال."
+                                else->"تعذّر ربط القائمة. تحقّق من الاتصال وبيانات المزوّد وحاول مجدداً."
+                            },true)
+                            pos()!!.isEnabled=true;finishManualAttempt()
+                        }
                     }
                 }
             },"playlist-connect").start()

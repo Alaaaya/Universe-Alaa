@@ -64,6 +64,33 @@ class PremiumDialogsTest {
         d.dismiss();s.provider.close();ctrl.pause().stop().destroy()
     }
  }
+ @Test fun connectionErrorStaysVisibleAndPreservesPairingStatus(){
+    val a=Robolectric.buildActivity(Activity::class.java).setup().get()
+    val s=UniverseScreen(a);a.setContentView(s);s.provider.testMode=true;s.home();s.provider.loginDialog()
+    val d=ShadowAlertDialog.getLatestAlertDialog();val decor=d.window!!.decorView
+    val looper=shadowOf(android.os.Looper.getMainLooper());looper.idle()
+    val views=all(decor);val buttons=views.filterIsInstance<Button>()
+    val help=decor.findViewWithTag<TextView>("playlist-connection-status")
+    assertEquals(View.GONE,help.visibility)
+    assertEquals(Harak.GOLD,PremiumDialogs.accent(a))
+    val labelsBefore=views.filterIsInstance<TextView>().filter{it!==help&&it !is Button&&it !is EditText}.map{it.text.toString()}
+    buttons.first{it.text.toString().contains("M3U")}.performClick()
+    val url=views.filterIsInstance<EditText>().last();url.setText("not a URL")
+    val connect=buttons.first{it.text.toString()=="ربط"};connect.performClick()
+    val deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+    while(!connect.isEnabled&&System.nanoTime()<deadline){Thread.sleep(10);looper.idle()}
+    assertTrue(connect.isEnabled);assertTrue(d.isShowing);assertEquals(View.VISIBLE,help.visibility)
+    assertTrue(help.text.toString().startsWith("تحقّق من رابط القائمة"));assertEquals("not a URL",url.text.toString())
+    assertEquals(labelsBefore,views.filterIsInstance<TextView>().filter{it!==help&&it !is Button&&it !is EditText}.map{it.text.toString()})
+    d.dismiss();s.provider.close()
+ }
+ @Test fun modernDialogsFollowThemeAccent(){
+    val a=Robolectric.buildActivity(Activity::class.java).setup().get()
+    val prefs=a.getSharedPreferences("appearance",0)
+    mapOf("graphite" to 0xff7fe7ff.toInt(),"aurora" to 0xffd3b5ff.toInt()).forEach{(theme,accent)->
+        prefs.edit().putString("theme",theme).commit();assertEquals(accent,PremiumDialogs.accent(a))
+    }
+ }
  @Test fun sharedActionsAndMenusKeepNativeBehavior(){
     val a=Robolectric.buildActivity(Activity::class.java).setup().get();var chosen=-1
     val d=PremiumDialogs.builder(a).setTitle("Audio").setItems(arrayOf("Auto","English")){_,n->chosen=n}.show()
