@@ -39,7 +39,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private val groups=mutableListOf("All Channels","Favorites","Recently Viewed","AR | Alaa","AR | Cinema","AR | Sports","AR | Kids","DE | Germany","World","Documentaries")
     private val names=listOf("ALAA - ONE","ALAA - CINEMA","ALAA - WORLD","ALAA - TWO","ALAA - KIDS","ALAA - FIVE","ALAA - MAX","ALAA - CULTURE","ALAA - DRAMA","ALAA - ACTION","ALAA - MUSIC","ALAA - TRAVEL","ALAA - NATURE","ALAA - CLASSIC","ALAA - NEWS","ALAA - FAMILY")
     private lateinit var stage:Stage
-    private val accent get()=when(theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
+    private val accent get():Int=CineThemes.def(theme)?.accent ?: when(theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
     private val textColor get()=if(theme=="red")Color.WHITE else 0xffe2eaf6.toInt()
     init {layoutDirection=View.LAYOUT_DIRECTION_LTR}
     private fun reset(wave:Boolean=false) {
@@ -59,11 +59,13 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private fun button(value:String,x:Int,y:Int,w:Int,h:Int,size:Float=28f,action:()->Unit):TextView =
         text(value,x,y,w,h,size).apply{
             id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
-            background=if(modern)modernSurface(false) else surface(if(theme=="red")Color.BLACK else 0x22020c1c)
-            setOnFocusChangeListener{_,f->background=if(modern)modernSurface(f) else surface(if(f)accent else if(theme=="red")Color.BLACK else 0x22020c1c)}
+            background=when{modern->modernSurface(false);cineData!=null->cineSurface(false);else->surface(if(theme=="red")Color.BLACK else 0x22020c1c)}
+            setOnFocusChangeListener{_,f->background=when{modern->modernSurface(f);cineData!=null->cineSurface(f);else->surface(if(f)accent else if(theme=="red")Color.BLACK else 0x22020c1c)}}
             setOnClickListener{action()}
         }
     internal val modern get()=theme=="graphite"||theme=="aurora"
+    internal val cineData get()=CineThemes.def(theme)
+    internal fun cineSurface(focused:Boolean)=CineThemes.card(cineData!!,focused)
     internal fun modernSurface(focused:Boolean)=surface(if(focused)0xff20364a.toInt() else 0xaa152134.toInt(),if(focused)accent else 0xff344253.toInt()).apply{cornerRadius=18f}
     private fun modernHome(){
         val label=if(theme=="graphite")"Graphite" else "Aurora"
@@ -93,6 +95,158 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }
         focus(cards[homeIndex])
     }
+    private fun cineHome(d:CineThemes.Def){
+        val icons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_subscriptions,R.drawable.ic_settings,R.drawable.ic_refresh)
+        val names=if(arabic)listOf("القنوات","الأفلام","المسلسلات","المصدر","الإعدادات","تحديث القائمة") else listOf("Live TV","Movies","Series","Source","Settings","Refresh playlist")
+        val counts=listOf(provider.homeCount("live"),provider.homeCount("movie"),provider.homeCount("series"),0,0,0)
+        fun open(i:Int){homeIndex=i;when(i){0->categories();1->catalogue(false);2->catalogue(true);3->provider.loginDialog();4->themeDialog();5->provider.refresh()}}
+        fun panel(x:Int,y:Int,w:Int,h:Int,bg:Int=d.panel,line:Int=d.line):View{
+            val v=View(context).apply{
+                background=android.graphics.drawable.GradientDrawable().apply{setColor(bg);cornerRadius=d.radius;setStroke(2,line)}
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            };stage.put(v,x,y,w,h);return v
+        }
+        fun rectsFor():List<IntArray> = when(d.layout){
+            CineThemes.Layout.HERO_ROWS->listOf(intArrayOf(60,610,285,360),intArrayOf(365,610,285,360),intArrayOf(670,610,285,360),intArrayOf(975,610,285,360),intArrayOf(1280,610,285,360),intArrayOf(1585,610,275,360))
+            CineThemes.Layout.CHIP_GRID->listOf(intArrayOf(60,260,580,300),intArrayOf(670,260,580,300),intArrayOf(1280,260,580,300),intArrayOf(60,600,580,300),intArrayOf(670,600,580,300),intArrayOf(1280,600,580,300))
+            CineThemes.Layout.SIDE_RAIL->listOf(intArrayOf(250,180,520,250),intArrayOf(810,180,520,250),intArrayOf(1370,180,490,250),intArrayOf(250,470,520,250),intArrayOf(810,470,520,250),intArrayOf(1370,470,490,250))
+            CineThemes.Layout.BOTTOM_DOCK->listOf(intArrayOf(60,170,580,330),intArrayOf(670,170,580,330),intArrayOf(1280,170,580,330),intArrayOf(60,540,580,330),intArrayOf(670,540,580,330),intArrayOf(1280,540,580,330))
+            CineThemes.Layout.TILE_WALL->listOf(intArrayOf(60,150,580,390),intArrayOf(670,150,580,390),intArrayOf(1280,150,580,390),intArrayOf(60,580,580,390),intArrayOf(670,580,580,390),intArrayOf(1280,580,580,390))
+            CineThemes.Layout.SHELF_STACK->listOf(intArrayOf(360,170,730,200),intArrayOf(1120,170,730,200),intArrayOf(360,420,730,200),intArrayOf(1120,420,730,200),intArrayOf(360,670,730,200),intArrayOf(1120,670,730,200))
+            CineThemes.Layout.PANEL_SPLIT->listOf(intArrayOf(1200,150,660,130),intArrayOf(1200,310,660,130),intArrayOf(1200,470,660,130),intArrayOf(1200,630,660,130),intArrayOf(1200,790,660,130),intArrayOf(60,150,1100,810))
+            CineThemes.Layout.MOSAIC->listOf(intArrayOf(60,230,700,330),intArrayOf(800,230,520,330),intArrayOf(1360,230,500,330),intArrayOf(60,610,460,330),intArrayOf(560,610,760,330),intArrayOf(1360,610,500,330))
+            CineThemes.Layout.GUIDE->listOf(intArrayOf(60,230,1800,110),intArrayOf(60,370,1800,110),intArrayOf(60,510,1800,110),intArrayOf(60,650,1800,110),intArrayOf(60,790,1800,110),intArrayOf(60,930,1800,110))
+            CineThemes.Layout.CENTER_HERO->listOf(intArrayOf(60,610,285,360),intArrayOf(365,610,285,360),intArrayOf(670,610,285,360),intArrayOf(975,610,285,360),intArrayOf(1280,610,285,360),intArrayOf(1585,610,275,360))
+            CineThemes.Layout.FULL_LIST->listOf(intArrayOf(60,150,760,130),intArrayOf(60,310,760,130),intArrayOf(60,470,760,130),intArrayOf(60,630,760,130),intArrayOf(60,790,760,130),intArrayOf(60,950,760,110))
+            CineThemes.Layout.BOTTOM_STRIP->listOf(intArrayOf(60,170,285,330),intArrayOf(365,170,285,330),intArrayOf(670,170,285,330),intArrayOf(975,170,285,330),intArrayOf(1280,170,285,330),intArrayOf(1585,170,275,330))
+            CineThemes.Layout.POSTER_WALL->listOf(intArrayOf(60,130,580,420),intArrayOf(670,130,580,420),intArrayOf(1280,130,580,420),intArrayOf(60,590,580,420),intArrayOf(670,590,580,420),intArrayOf(1280,590,580,420))
+            CineThemes.Layout.SPLIT_SCREEN->listOf(intArrayOf(60,560,580,190),intArrayOf(670,560,580,190),intArrayOf(1280,560,580,190),intArrayOf(60,790,580,190),intArrayOf(670,790,580,190),intArrayOf(1280,790,580,190))
+            else->listOf(intArrayOf(60,260,580,300),intArrayOf(670,260,580,300),intArrayOf(1280,260,580,300),intArrayOf(60,600,580,300),intArrayOf(670,600,580,300),intArrayOf(1280,600,580,300))
+        }
+        val rects=rectsFor()
+        // Distinct chrome per layout family before cards are layered on top.
+        when(d.layout){
+            CineThemes.Layout.HERO_ROWS->{
+                panel(60,170,1800,380)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "No playlist connected",100,210,1200,70,44f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),100,300,1200,50,30f)
+                text("${counts[0]} ${if(arabic)"قناة" else "channels"}  ·  ${counts[1]} ${if(arabic)"فيلم" else "movies"}  ·  ${counts[2]} ${if(arabic)"مسلسل" else "series"}",100,380,1600,60,34f)
+            }
+            CineThemes.Layout.CHIP_GRID->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,70,1200,65,46f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1500,70,360,60,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                panel(60,160,1800,70,d.tile)
+                text(if(arabic)"ابحث داخل المكتبة" else "Search your library",90,170,1700,50,30f)
+            }
+            CineThemes.Layout.SIDE_RAIL->{
+                panel(30,30,150,1020)
+                text(d.name.split("·")[0].trim(),250,60,700,60,44f).typeface=Typeface.DEFAULT_BOLD
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "No playlist connected",250,125,800,45,28f)
+                text(clock(),1600,60,260,60,40f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            }
+            CineThemes.Layout.BOTTOM_DOCK->{
+                panel(60,910,1800,120)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",90,930,900,80,36f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1200,930,630,80,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            }
+            CineThemes.Layout.TILE_WALL, CineThemes.Layout.POSTER_WALL->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,45,1100,60,44f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1400,45,460,60,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            }
+            CineThemes.Layout.SHELF_STACK->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,60,1100,65,46f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1400,60,460,60,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                text(if(arabic)"مباشر وأفلام" else "Live & Movies",60,250,260,50,28f)
+                text(if(arabic)"مسلسلات والمصدر" else "Series & Source",60,500,260,50,28f)
+                text(if(arabic)"الإعدادات والتحديث" else "Settings & Refresh",60,750,260,50,28f)
+            }
+            CineThemes.Layout.PANEL_SPLIT->{
+                panel(60,150,1100,810)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",110,190,950,80,52f).typeface=Typeface.DEFAULT_BOLD
+                text("${counts[0]} ${if(arabic)"قناة" else "channels"}  ·  ${counts[1]} ${if(arabic)"فيلم" else "movies"}  ·  ${counts[2]} ${if(arabic)"مسلسل" else "series"}",110,300,950,70,38f)
+                text(clock()+"  ·  "+homeDate(),110,400,950,60,32f)
+                text(if(arabic)"اختر قسمًا من اليمين" else "Choose a section on the right",110,700,950,60,32f)
+            }
+            CineThemes.Layout.MOSAIC->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,60,1200,65,48f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1400,60,460,65,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                panel(60,150,1800,55,d.tile)
+                text(if(arabic)"فسيفساء الأقسام" else "Section mosaic",90,160,1700,40,27f)
+            }
+            CineThemes.Layout.GUIDE->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,60,1200,65,46f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1400,60,460,65,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                val tabs=names.mapIndexed{i,t->button(t,60+i*305,150,285,65,26f){open(i)}}
+                tabs.forEachIndexed{i,v->v.tag="cine-guide-tab-$i"}
+            }
+            CineThemes.Layout.CENTER_HERO->{
+                mark(885,120,150)
+                text("universe-Alaa",660,300,600,80,56f,d.accent,true).typeface=Typeface.DEFAULT_BOLD
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "No playlist connected",660,400,600,50,30f,0xffb3c5db.toInt(),true)
+                text(clock()+"  ·  "+homeDate(),660,470,600,50,28f,0xffb3c5db.toInt(),true)
+            }
+            CineThemes.Layout.FULL_LIST->{
+                panel(860,150,1000,810)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",920,200,900,80,50f).typeface=Typeface.DEFAULT_BOLD
+                text("${counts[0]} ${if(arabic)"قناة" else "channels"}  ·  ${counts[1]} ${if(arabic)"فيلم" else "movies"}  ·  ${counts[2]} ${if(arabic)"مسلسل" else "series"}",920,330,900,70,38f)
+                text(clock()+"  ·  "+homeDate(),920,440,900,60,32f)
+                text(if(arabic)"قائمة كاملة من الأقسام مع لوحة معلومات" else "Full section list with an info panel",920,650,900,60,30f)
+            }
+            CineThemes.Layout.BOTTOM_STRIP->{
+                panel(60,560,1800,400)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",100,610,1200,75,50f).typeface=Typeface.DEFAULT_BOLD
+                text("${counts[0]} ${if(arabic)"قناة" else "channels"}  ·  ${counts[1]} ${if(arabic)"فيلم" else "movies"}  ·  ${counts[2]} ${if(arabic)"مسلسل" else "series"}",100,720,1600,65,36f)
+                text(clock()+"  ·  "+homeDate(),100,820,1600,55,30f)
+                panel(60,830,1800,170,d.tile)
+            }
+            CineThemes.Layout.SPLIT_SCREEN->{
+                panel(0,0,1920,500)
+                mark(60,60,90)
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",180,70,1200,75,52f).typeface=Typeface.DEFAULT_BOLD
+                text("${counts[0]} ${if(arabic)"قناة" else "channels"}  ·  ${counts[1]} ${if(arabic)"فيلم" else "movies"}  ·  ${counts[2]} ${if(arabic)"مسلسل" else "series"}",180,170,1500,70,40f)
+                text(clock()+"  ·  "+homeDate(),180,270,1500,60,32f)
+            }
+            else->{
+                text(provider.snapshot?.name?:if(arabic)"لا توجد قائمة" else "Library",60,60,1200,65,46f).typeface=Typeface.DEFAULT_BOLD
+                text(clock()+"  ·  "+homeDate(),1400,60,460,65,32f).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            }
+        }
+        fun iconSize(r:IntArray)=minOf(r[2],r[3])/4
+        val cards=rects.mapIndexed{i,r->
+            val x=r[0];val y=r[1];val w=r[2];val h=r[3]
+            val card=button("",x,y,w,h,if(w<300)26f else 34f){open(i)}
+            card.apply{
+                tag="cine-home-$i";contentDescription=names[i]
+                gravity=Gravity.CENTER
+                if(w>=500&&h>=200){setPadding(0,0,0,(context.resources.displayMetrics.density*20).toInt());gravity=Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM}
+            }
+            if(h>150)icon(icons[i],x+(w-iconSize(r))/2,y+(h-iconSize(r))/4,iconSize(r),iconSize(r))
+            if(w>=500&&h>=200){
+                text(names[i],x+20,y+h-110,w-40,60,38f).typeface=Typeface.DEFAULT_BOLD
+                if(counts[i]>0)text(counts[i].toString(),x+20,y+h-55,w-40,45,30f,accent)
+            }else{
+                text(names[i],x+10,y+h-70,w-20,52,26f,0xffffffff.toInt(),true).typeface=Typeface.DEFAULT_BOLD
+                if(counts[i]>0)text(counts[i].toString(),x+10,y+h-34,w-20,30,22f,accent,true)
+            }
+            card
+        }
+        fun cx(r:IntArray)=r[0]+r[2]/2
+        fun cy(r:IntArray)=r[1]+r[3]/2
+        fun nearest(i:Int,dx:Int,dy:Int):Int?{
+            val a=rects[i];var best:Int?=null;var bestScore=Int.MAX_VALUE
+            for(j in rects.indices){if(j==i)continue;val b=rects[j];val ddx=cx(b)-cx(a);val ddy=cy(b)-cy(a)
+                val ok=(dx>0&&ddx>0&&kotlin.math.abs(ddy)<kotlin.math.abs(ddx))||(dx<0&&ddx<0&&kotlin.math.abs(ddy)<kotlin.math.abs(ddx))||(dy>0&&ddy>0&&kotlin.math.abs(ddx)<kotlin.math.abs(ddy))||(dy<0&&ddy<0&&kotlin.math.abs(ddx)<kotlin.math.abs(ddy))
+                if(!ok)continue;val score=kotlin.math.abs(ddx)+kotlin.math.abs(ddy);if(score<bestScore){bestScore=score;best=j}}
+            return best
+        }
+        cards.forEachIndexed{i,v->
+            v.nextFocusLeftId=nearest(i,-1,0)?.let{cards[it].id}?:v.id
+            v.nextFocusRightId=nearest(i,1,0)?.let{cards[it].id}?:v.id
+            v.nextFocusUpId=nearest(i,0,-1)?.let{cards[it].id}?:v.id
+            v.nextFocusDownId=nearest(i,0,1)?.let{cards[it].id}?:v.id
+        }
+        focus(cards[homeIndex.coerceIn(cards.indices)])
+    }
     private fun focus(v:View) {v.requestFocus();v.post{if(findFocus()==null&&v.isAttachedToWindow)v.requestFocus()}}
     private fun chain(rows:List<View>) {rows.forEachIndexed{i,v->
         v.nextFocusUpId=rows[maxOf(0,i-1)].id;v.nextFocusDownId=rows[minOf(rows.lastIndex,i+1)].id
@@ -100,12 +254,13 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     }}
     private fun clock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date())
     private fun homeDate()=if(fixedClock!=null)"28 October 2026" else SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(fixedHomeDate?:Date())
-    private fun mark(x:Int,y:Int,size:Int) {stage.put(AlaaMark(context,if(modern||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt()),x,y,size,size)}
-    private fun icon(res:Int,x:Int,y:Int,w:Int,h:Int) {stage.put(ImageView(context).apply{setImageResource(res);setColorFilter(if(modern||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt());scaleType=ImageView.ScaleType.FIT_CENTER},x,y,w,h)}
+    private fun mark(x:Int,y:Int,size:Int) {stage.put(AlaaMark(context,if(modern||cineData!=null||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt()),x,y,size,size)}
+    private fun icon(res:Int,x:Int,y:Int,w:Int,h:Int) {stage.put(ImageView(context).apply{setImageResource(res);setColorFilter(if(modern||cineData!=null||theme=="gold"||theme=="red")accent else 0xffb8d9ff.toInt());scaleType=ImageView.ScaleType.FIT_CENTER},x,y,w,h)}
     private fun ids():List<Int> = order.filter{when(selectedCategory){1->it in favorites;2->it in recents;0->true;else->it%7==selectedCategory-3}}
     fun home() {
         page="home";drawer=false;fullscreen=false;reset()
         if(homeTheme=="prayer"){prayerHome();return}
+        if(cineData!=null){cineHome(cineData!!);return}
         if(modern){modernHome();return}
         if(theme=="harak"){Harak.home(this,stage);return}
         if(theme==Atlas.ID){Atlas.home(this,stage,homeIndex){i->
@@ -245,11 +400,11 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         if(theme==Atlas.ID){atlasSettings();return}
         val listX=if(arabic)720 else 100
         text(if(arabic)"المظهر" else "Theme",listX,80,1100,100,56f).apply{gravity=(if(arabic)Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL}
-        val labels=listOf(if(arabic)"أزرق ملكي" else "Royal Blue",if(arabic)"صلاة الغروب" else "Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
-        val rows=labels.mapIndexed{i,label->button(label,listX,230+i*115,1100,100,40f){
+        val labels=listOf(if(arabic)"أزرق ملكي" else "Royal Blue",if(arabic)"صلاة الغروب" else "Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")+CineThemes.names()
+        val rows=labels.mapIndexed{i,label->button(label,listX,230+i*40,1100,36,26f){
             selectAppearance(i)
         }}.toMutableList()
-        val active=if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else if(theme=="graphite")4 else if(theme=="aurora")5 else 0
+        val active=appearanceIndex()
         val updates=button(if(arabic)"التحقّق من تحديث التطبيق" else "Check for updates",if(arabic)100 else 1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()}
         fun paint(v:TextView,f:Boolean,selected:Boolean){
             v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
@@ -267,9 +422,14 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         focus(rows[active])
 
     }
+    private fun appearanceIndex():Int=when{
+        homeTheme=="prayer"->1;theme=="harak"->2;theme==Atlas.ID->3;theme=="graphite"->4;theme=="aurora"->5
+        else->{val ci=CineThemes.ALL.indexOfFirst{it.id==theme};if(ci>=0)6+ci else 0}
+    }
     private fun selectAppearance(i:Int){
         if(i==1) homeTheme="prayer" else {
-            homeTheme="classic";theme=listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i]
+            homeTheme="classic"
+            theme=if(i<6)listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i] else CineThemes.ALL[i-6].id
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }

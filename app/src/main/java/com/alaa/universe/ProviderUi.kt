@@ -745,8 +745,10 @@ class ProviderUi(private val screen:UniverseScreen) {
     fun requireConnection():Boolean {if(snapshot!=null)return true;loginDialog();return false}
     private val harak get()=screen.theme=="harak"
     private val atlas get()=screen.theme==Atlas.ID
-    private fun local(en:String, ar:String)=if(harak||atlas||screen.arabic)ar else en
-    private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
+    private val cine get()=screen.cineData!=null
+    private fun cineDef()=screen.cineData
+    private fun local(en:String, ar:String)=if(harak||atlas||cine||screen.arabic)ar else en
+    private val accent get():Int=CineThemes.def(screen.theme)?.accent ?: when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
     private fun reset(){
         channelOverlay=null
         fullscreenControls=null
@@ -762,6 +764,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(atlas)return Atlas.label(stage!!,s,x,y,w,h,size,right=false)
         val v=TextView(context).apply{text=s;setTextColor(Color.WHITE);gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}
         if(harak){v.typeface=Harak.font(context);v.setTextColor(Harak.FG);v.gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
+        if(cine)cineDef()?.let{v.setTextColor(it.fg)}
         stage!!.put(v,x,y,w,h,size);return v
     }
     private fun artwork(e:MediaEntry,x:Int,y:Int,w:Int,h:Int){
@@ -816,19 +819,30 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun button(s:String,x:Int,y:Int,w:Int,h:Int,action:()->Unit):TextView=
         if(atlas) Atlas.row(stage!!,s,x,y,w,h,action=action).apply{gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL} else text(s,x,y,w,h).apply{
             id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
-            fun rowSurface(focused:Boolean)=when{harak->Harak.box(focus=focused);screen.modern->screen.modernSurface(focused);else->surface(if(focused)accent else 0x44182438)}
-            background=rowSurface(false);if(harak||screen.modern)setPadding(18,0,18,0)
+            fun rowSurface(focused:Boolean)=when{harak->Harak.box(focus=focused);screen.modern->screen.modernSurface(focused);cine->screen.cineSurface(focused);else->surface(if(focused)accent else 0x44182438)}
+            background=rowSurface(false);if(harak||screen.modern||cine)setPadding(18,0,18,0)
             setOnFocusChangeListener{_,f->background=rowSurface(f)}
             setOnClickListener{action()};contentDescription=s
         }
     private fun focus(v:View?){v?.requestFocus()}
     private fun header(title:String,atlasAlreadyLeft:Boolean=false){
         BackButton.add(stage!!,accent){screen.back()}
+        if(cine){
+            text("universe-Alaa",120,30,550,75,42f).setTextColor(accent)
+            text(title,690,30,800,75,43f)
+            val search=button(local("Search","بحث"),1520,38,170,64){showQuickSearch()};search.tag="cine-search"
+            val sort=button(local("Sort","ترتيب"),1700,38,180,64){showSortOptions(mode)};sort.tag="cine-sort"
+            search.nextFocusRightId=sort.id;sort.nextFocusLeftId=search.id
+            search.nextFocusDownId=search.id;sort.nextFocusDownId=sort.id
+            return
+        }
         if(atlas){Atlas.heading(stage!!,title,"أطلس  /  مكتبة المشاهدة",leftFirst=atlasAlreadyLeft);return}
         if(harak){Harak.chrome(stage!!,screen,title,when(mode){"live"->1;"movie"->2;else->3});return}
         text("universe-Alaa",120,30,550,75,42f).setTextColor(accent)
         text(title,800,30,1072,75,43f)
     }
+    fun openQuickSearch()=showQuickSearch()
+    fun openSortOptions()=showSortOptions(mode)
     fun homeEntries():List<MediaEntry> = if(ensureBrowseIndex())browseIndex!!.home else emptyList()
     fun homeCount(kind:String):Int = if(ensureBrowseIndex())browseIndex!!.count(kind) else 0
     fun openSaved(saved:String) {
@@ -904,7 +918,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
     fun categories(){
         playback.stop();full=false;mode="live";category="";offset=0;catOffset=0
-        browse("live",!atlas&&!screen.modern)
+        browse("live",!atlas&&!screen.modern&&!cine)
     }
     private fun loadOpenedCategory(c:MediaCategory){
         if(testMode || c.id.isBlank() || c.id=="favorites" || c.id=="recent" || repository.login()?.m3uUrl?.isNotBlank()==true)return
@@ -926,6 +940,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         mode=kind
         categoryOnlyView=categoryOnly
         if(kind!="live")playback.stop()
+        if(cine){browseCine(kind);return}
         if(atlas){browseAtlas(kind);return}
         val samePage=stage?.parent===screen && stage?.theme==screen.theme && stage?.tag=="provider-$kind-$categoryOnly"
         val previousFocus=if(samePage)screen.findFocus()?.tag as? String else null
@@ -1088,6 +1103,126 @@ class ProviderUi(private val screen:UniverseScreen) {
 
     // Only the visible pages get native Views and poster requests. Catalogue indexing and
     // custom ordering are already computed on the provider worker and cached by category.
+    private fun browseCine(kind:String){
+        val d=cineDef()!!
+        val live=kind=="live"
+        val samePage=stage?.parent===screen && stage?.theme==screen.theme && stage?.tag=="cine-$kind"
+        val previousFocus=if(samePage)screen.findFocus()?.tag as? String else null
+        val priorPreview=if(samePage&&live)stage?.findViewWithTag<PlayerView>("cine-preview") else null
+        priorPreview?.let{(it.parent as? ViewGroup)?.removeView(it)}
+        reset();stage!!.tag="cine-$kind"
+        header(when(kind){"live"->local("Live TV","البث المباشر");"movie"->local("Movies","الأفلام");else->local("Series","المسلسلات")})
+        val catMode=when(d.layout){
+            CineThemes.Layout.SIDE_RAIL->"RAIL";CineThemes.Layout.FULL_LIST,CineThemes.Layout.PANEL_SPLIT,CineThemes.Layout.SPLIT_SCREEN->"LIST"
+            CineThemes.Layout.GUIDE->"TABS";CineThemes.Layout.BOTTOM_DOCK->"DOCK";CineThemes.Layout.SHELF_STACK->"SHELVES";else->"CHIPS"
+        }
+        val itemMode=if(live)"ROWS" else when(d.layout){
+            CineThemes.Layout.TILE_WALL,CineThemes.Layout.POSTER_WALL->"BIG3";CineThemes.Layout.CENTER_HERO->"GRID4";else->"GRID5"
+        }
+        val cats=allCategories()
+        val categoryPage=when(catMode){"TABS","DOCK"->6;else->10}
+        catOffset=catOffset.coerceIn(0,maxOf(0,cats.size-categoryPage))
+        currentList=entries()
+        val count=when(itemMode){"ROWS"->if(live)10 else 10;"GRID5"->10;"GRID4"->8;"BIG3"->6;else->10}
+        offset=if(currentList.isEmpty())0 else offset.coerceIn(0,((currentList.size-1)/count)*count)
+        val items=BrowseIndex.page(currentList,offset,count)
+        val columns=when(itemMode){"ROWS"->1;"GRID5"->5;"GRID4"->4;"BIG3"->3;else->5}
+        val itemLeft=when(catMode){"LIST"->540;"RAIL"->340;else->60}
+        val itemTop=when(catMode){"CHIPS"->260;"SHELVES"->330;"TABS"->250;else->150}
+        val previewX=1420;val previewW=440;val previewH=248
+        if(catMode=="SHELVES")text(local("Shelf","رف"),60,285,300,45,28f).setTextColor(d.accent)
+        val catRows=BrowseIndex.page(cats,catOffset,categoryPage).mapIndexed{i,c->
+            val rect=when(catMode){
+                "CHIPS","SHELVES"->intArrayOf(60+(i%5)*372,150+(i/5)*76,352,64)
+                "TABS"->intArrayOf(60+i*310,150,290,70)
+                "LIST"->intArrayOf(60,150+i*84,430,74)
+                "RAIL"->intArrayOf(60,150+i*84,240,74)
+                "DOCK"->intArrayOf(60+i*310,950,290,70)
+                else->intArrayOf(60,150+i*84,430,74)
+            }
+            button(when(c.id){""->local(c.name,"الكل");"favorites"->local(c.name,"المفضلة");"recent"->local(c.name,"المشاهدة الأخيرة");else->c.name},rect[0],rect[1],rect[2],rect[3]){
+                category=c.id;offset=0;nextCatFocus=i;browse(kind);loadOpenedCategory(c)
+            }.also{v->
+                v.tag="cine-category-${c.id}";CategoryIcons.decorate(v);bindMove(v,true,c.id)
+                v.setOnKeyListener{_,key,event->
+                    if(event.action!=KeyEvent.ACTION_DOWN)false
+                    else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&i==categoryPage-1&&catOffset+categoryPage<cats.size){catOffset++;nextCatFocus=categoryPage-1;browse(kind);true}
+                    else if(key==KeyEvent.KEYCODE_DPAD_UP&&i==0&&catOffset>0){catOffset--;nextCatFocus=0;browse(kind);true}
+                    else false
+                }
+            }
+        }
+        fun cellRect(i:Int):IntArray=when(itemMode){
+            "ROWS"->intArrayOf(itemLeft,itemTop+i*84,if(live)previewX-itemLeft-30 else 1200,74)
+            "GRID5"->{val cw=(1860-itemLeft)/5;intArrayOf(itemLeft+(i%5)*cw,itemTop+(i/5)*400,cw-17,370)}
+            "GRID4"->{val cw=(1860-itemLeft)/4;intArrayOf(itemLeft+(i%4)*cw,itemTop+(i/4)*400,cw-17,370)}
+            "BIG3"->{val cw=(1860-itemLeft)/3;intArrayOf(itemLeft+(i%3)*cw,itemTop+(i/3)*470,cw-17,420)}
+            else->intArrayOf(itemLeft,itemTop+i*84,1200,74)
+        }
+        val cards=items.mapIndexed{i,e->
+            val r=cellRect(i);val x=r[0];val y=r[1];val w=r[2];val h=r[3]
+            button(if(live)e.name else "",x,y,w,h){
+                selected=e;recents.add(identity(e));saveState()
+                when(e.kind){
+                    "live"->{if(playback.entry?.id==e.id)fullscreen() else {playChecked(e);nextCardFocus=i;browse(kind)}}
+                    "series"->{season=0;seasonOffset=0;episodeOffset=0;episodeList=emptyList();screen.seriesDetail()}
+                    else->screen.movieDetail()
+                }
+            }.also{v->
+                v.tag="cine-entry-${e.id}";v.contentDescription=e.name
+                if(live)bindMove(v,false,e.id)
+                if(!live){
+                    text(e.name.take(1),x+14,y+28,w-28,265,60f).apply{gravity=Gravity.CENTER;setTextColor(accent)}
+                    artwork(e,x+5,y+5,w-10,295)
+                    text(e.name,x+12,y+310,w-24,52,24f).apply{maxLines=2;gravity=Gravity.CENTER}
+                }
+                v.setOnKeyListener{_,key,event->
+                    if(event.action!=KeyEvent.ACTION_DOWN)false
+                    else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&i/columns==items.lastIndex/columns&&offset+count<currentList.size){offset+=count;nextCardFocus=i%columns;browse(kind);true}
+                    else if(key==KeyEvent.KEYCODE_DPAD_UP&&i<columns&&offset>0){offset=maxOf(0,offset-count);nextCardFocus=(i+columns).coerceAtMost(count-1);browse(kind);true}
+                    else false
+                }
+            }
+        }
+        catRows.forEach{it.nextFocusRightId=cards.firstOrNull()?.id?:it.id;it.nextFocusDownId=cards.firstOrNull()?.id?:it.id}
+        if(catMode=="LIST"||catMode=="RAIL")catRows.forEach{it.nextFocusRightId=cards.firstOrNull()?.id?:it.id}
+        cards.forEachIndexed{i,v->
+            v.nextFocusLeftId=if(columns==1||i%columns==0)catRows.firstOrNull()?.id?:v.id else cards[i-1].id
+            v.nextFocusRightId=if(columns==1||i%columns==columns-1)v.id else cards.getOrNull(i+1)?.id?:v.id
+            v.nextFocusUpId=cards.getOrNull(i-columns)?.id?:catRows.firstOrNull()?.id?:v.id
+            v.nextFocusDownId=cards.getOrNull(i+columns)?.id?:v.id
+        }
+        stage!!.swipe={x,_,dx,dy->
+            val forward=if(kotlin.math.abs(dy)>=kotlin.math.abs(dx))dy<0 else dx<0
+            val step=if(forward)1 else -1
+            if(x<itemLeft)catOffset=(catOffset+step*categoryPage).coerceIn(0,maxOf(0,cats.size-categoryPage))
+            else offset=(offset+step*count).coerceIn(0,maxOf(0,((currentList.size-1)/count)*count))
+            browse(kind)
+        }
+        if(items.isEmpty())text(if(!indexReady()||listKey() in pendingLists)local("Loading…","جارٍ التحميل…") else local("No items in this category","لا يوجد محتوى في هذه الفئة"),itemLeft,itemTop+120,1000,100,34f)
+        var open:View?=null;var fav:View?=null
+        if(live){
+            val target=priorPreview?:PlayerView(context).apply{useController=false;isFocusable=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS;tag="cine-preview"}
+            stage!!.put(target,previewX,itemTop,previewW,previewH);playback.attach(target)
+            if(playback.entry==null)text(local("Select a channel to start playback","اختر قناة لبدء المشاهدة"),previewX+16,itemTop,previewW-32,previewH,28f).apply{
+                gravity=Gravity.CENTER;setTextColor(0xffb3c5db.toInt());background=surface(0xff121c2a.toInt())
+            }
+            val title=playback.entry?.name?:local("Live preview","معاينة البث")
+            text(title,previewX,itemTop+previewH+8,previewW,58,30f)
+            open=button(local("Fullscreen","ملء الشاشة"),previewX,itemTop+previewH+76,210,64){if(playback.entry!=null)fullscreen()}
+            fav=button(local("Favorite","المفضّلة"),previewX+230,itemTop+previewH+76,210,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
+            open.tag="cine-fullscreen";fav.tag="cine-favorite"
+            cards.forEach{it.nextFocusRightId=open.id};open.nextFocusLeftId=cards.firstOrNull()?.id?:open.id;open.nextFocusRightId=fav.id
+            fav.nextFocusLeftId=open.id;fav.nextFocusUpId=open.id;open.nextFocusDownId=open.id
+            bindStatus(text("",previewX,itemTop+previewH+150,previewW,42,22f))
+            playback.zap={delta->zap(delta)}
+        }
+        val range=if(items.isEmpty())"0 / ${currentList.size}" else "${offset+1}–${offset+items.size} / ${currentList.size}"
+        val footerY=if(catMode=="DOCK")900 else 1015
+        text(if(moving!=null)moveHint() else "$range   ·   "+local("Hold OK for options   ·   Back","اضغط مطوّلاً على OK للخيارات   ·   رجوع"),itemLeft,footerY,1860-itemLeft,45,24f)
+        focus(nextCatFocus?.let{catRows.getOrNull(it)} ?: nextCardFocus?.let{cards.getOrNull(it.coerceAtMost(cards.lastIndex))} ?: previousFocus?.let{stage!!.findViewWithTag<View>(it)} ?: cards.firstOrNull() ?: catRows.firstOrNull())
+        nextCatFocus=null;if(cards.isNotEmpty())nextCardFocus=null
+    }
     private fun browseAtlas(kind:String){
         val live=kind=="live"
         val samePage=stage?.parent===screen && stage?.theme==Atlas.ID && stage?.tag=="atlas-$kind"
@@ -1266,6 +1401,13 @@ class ProviderUi(private val screen:UniverseScreen) {
         val detailToken=++detailGeneration
         val e=selected?:run{browse(if(series)"series" else "movie");return}
         playback.stop();reset();header(e.name,atlasAlreadyLeft=true)
+        cineDef()?.let{d->
+            when(d.layout){
+                CineThemes.Layout.HERO_ROWS->stage!!.put(View(context).apply{background=android.graphics.drawable.GradientDrawable().apply{setColor(d.tile);cornerRadius=d.radius;setStroke(2,d.accent)}},40,150,1840,760)
+                CineThemes.Layout.CHIP_GRID, CineThemes.Layout.SPLIT_SCREEN->stage!!.put(View(context).apply{background=android.graphics.drawable.GradientDrawable().apply{setColor(d.panel);cornerRadius=d.radius;setStroke(2,d.line)}},40,150,1840,880)
+                else->{}
+            }
+        }
         text(e.name,if(atlas)1300 else if(harak)348 else 80,if(harak)182 else 200,if(harak)246 else 540,if(harak)368 else 630,if(harak)32f else 55f).apply{maxLines=7;gravity=Gravity.CENTER;background=surface(0x55233149)}
         artwork(e,if(atlas)1305 else if(harak)350 else 85,if(harak)184 else 205,if(harak)242 else 530,if(harak)364 else 620)
         if(!series){
@@ -1444,7 +1586,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             closeChannelList();selected=entry;playChecked(entry);recents.add(identity(entry));saveState()
             fullscreen();fullscreenControls?.conceal()
         },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null,
-            roomy=atlas&&DrawerAppearance.roomy(context))
+            roomy=atlas&&DrawerAppearance.roomy(context),cineTheme=if(cine)screen.theme else null)
         channelOverlay=overlay
         stage!!.put(overlay,0,0,1920,1080)
     }
@@ -1467,6 +1609,16 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
     }
     private val hiddenRemoteKeys=mutableSetOf<Int>()
+    private val zapDigits=StringBuilder()
+    private val zapFire=Runnable{
+        val n=zapDigits.toString().toIntOrNull();zapDigits.clear()
+        if(n!=null&&n>0&&!full&&mode=="live"&&currentList.isNotEmpty()){
+            val idx=(n-1).coerceIn(0,currentList.lastIndex)
+            val count=if(currentList.size>0)12 else 12
+            offset=(idx/count)*count;nextCardFocus=idx-offset
+            val e=currentList[idx];selected=e;recents.add(identity(e));saveState();playChecked(e);browse("live")
+        }
+    }
     private var fullscreenClick:View?=null
     private var channelOverlay:ChannelOverlay?=null
     /** Activity-level routing works even when no descendant currently owns focus. */
@@ -1553,6 +1705,12 @@ class ProviderUi(private val screen:UniverseScreen) {
             if(event.action==KeyEvent.ACTION_DOWN && (key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN)){
                 moving?.move(if(key==KeyEvent.KEYCODE_DPAD_DOWN)1 else -1,moveIds(movingCategories));renderMove()
             }
+            return true
+        }
+        if(cineDef()!=null && !full && mode=="live" && event.action==KeyEvent.ACTION_DOWN && key in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9){
+            zapDigits.append((key-KeyEvent.KEYCODE_0).toString())
+            if(zapDigits.length>6)zapDigits.clear()
+            if(zapDigits.isNotEmpty()){main.removeCallbacks(zapFire);main.postDelayed(zapFire,700)}
             return true
         }
         if(full && event.action==KeyEvent.ACTION_DOWN){

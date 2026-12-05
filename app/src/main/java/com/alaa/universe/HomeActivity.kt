@@ -17,7 +17,7 @@ class HomeActivity : Activity() {
         setContentView(screen)
         screen.home()
         updater=AppUpdater(this){
-            screen.arabic || screen.theme in setOf("harak", Atlas.ID) ||
+            screen.arabic || screen.theme in setOf("harak", Atlas.ID) || CineThemes.isCine(screen.theme) ||
                 java.util.Locale.getDefault().language=="ar"
         }
         if(!packageName.endsWith(".atlaspreview"))updater.check(quiet=true)

@@ -10,7 +10,8 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                      private val accent:Int,private val choose:(MediaEntry)->Unit,
                      private val close:()->Unit,
                      private val atlasLogo:((MediaEntry,ImageView)->Unit)?=null,
-                     private val roomy:Boolean=false):FrameLayout(context) {
+                     private val roomy:Boolean=false,
+                     private val cineTheme:String?=null):FrameLayout(context) {
     private val stage=Stage(context).apply{transparent=true}
     private var at=BrowseIndex.positionOf(channels,playing).coerceAtLeast(0)
     private var releasedKey:Int?=null
@@ -18,13 +19,16 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
     private val white=0xfff7f1e7.toInt()
     private val divider=0xff494137.toInt()
     private val atlasPage=if(roomy)7 else 10
-    private val pageSize=if(atlasLogo!=null)atlasPage else 9
+    private val cineDef=CineThemes.def(cineTheme?:"")
+    private val cinePage=8
+    private val pageSize=if(atlasLogo!=null)atlasPage else if(cineDef!=null)cinePage else 9
     private var windowStart=(at-4).coerceIn(0,(channels.size-pageSize).coerceAtLeast(0))
     init {addView(stage,LayoutParams(-1,-1));render()}
     private fun render(){
         stage.removeAllViews()
         val logo=atlasLogo
         if(logo!=null){renderAtlas(logo);return}
+        if(cineDef!=null){renderCine(cineDef);return}
         stage.put(View(context).apply{setBackgroundColor(0xee101621.toInt())},0,0,660,1080)
         val back=BackButton.add(stage,accent,close)
         Harak.label(stage,"القنوات",120,24,480,72,32f).setTextColor(accent)
@@ -44,6 +48,52 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                 addState(intArrayOf(android.R.attr.state_pressed),surface(0xff29354a.toInt(),accent))
                 addState(intArrayOf(),surface(if(e.id==playing)0xff1d2939.toInt() else 0xff141a25.toInt(),if(e.id==playing)accent else 0x334f6077))
             }
+            if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
+        }
+    }
+    private fun renderCine(d:CineThemes.Def){
+        val variant=when(d.layout){
+            CineThemes.Layout.SIDE_RAIL,CineThemes.Layout.CHIP_GRID->"RIGHT"
+            CineThemes.Layout.GUIDE,CineThemes.Layout.FULL_LIST,CineThemes.Layout.SHELF_STACK->"LEFT"
+            else->"CENTER"
+        }
+        val panelX=when(variant){"RIGHT"->1260;"LEFT"->0;else->610}
+        val panelW=when(variant){"RIGHT"->620;"LEFT"->640;else->700}
+        val panelY=when(variant){"CENTER"->140;else->60}
+        val panelH=when(variant){"CENTER"->800;else->960}
+        stage.put(View(context).apply{background=android.graphics.drawable.GradientDrawable().apply{setColor(d.panel);cornerRadius=d.radius;setStroke(2,d.accent)}}.also{
+            it.tag="cine-drawer-panel"
+        },panelX,panelY,panelW,panelH)
+        val back=BackButton.add(stage,accent,close)
+        stage.place(back,panelX+16,panelY+16,66,66)
+        stage.put(TextView(context).apply{
+            text=if(d.name.contains("·"))d.name.substringAfter("·").trim() else "القنوات"
+            textSize=30f;setTextColor(d.fg);typeface=android.graphics.Typeface.DEFAULT_BOLD;gravity=Gravity.CENTER_VERTICAL
+        },panelX+96,panelY+16,panelW-130,66,30f)
+        stage.swipe={x,y,dx,dy->
+            if(x in panelX.toFloat()..(panelX+panelW).toFloat() && kotlin.math.abs(dy)>kotlin.math.abs(dx))scrollPage(if(dy<0)1 else -1)
+        }
+        val rowX=panelX+24;val rowW=panelW-48;val rowTop=panelY+104;val rowH=74;val rowStep=86
+        BrowseIndex.page(channels,windowStart,cinePage).forEachIndexed{i,e->
+            val index=windowStart+i
+            val y=rowTop+i*rowStep
+            val onAir=e.id==playing
+            val row=TextView(context).apply{
+                text=e.name;textSize=26f;setTextColor(d.fg);gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+                id=View.generateViewId();tag="cine-drawer-row-$index"
+                contentDescription="Channel ${e.name}"
+                isFocusable=true;isFocusableInTouchMode=true;isClickable=true
+                background=StateListDrawable().apply{
+                    fun surf(fill:Int,stroke:Int)=Atlas.shape(fill,d.radius,stroke,2)
+                    addState(intArrayOf(android.R.attr.state_focused),surf(d.accent,d.accent))
+                    addState(intArrayOf(android.R.attr.state_pressed),surf(d.accent,d.accent))
+                    addState(intArrayOf(),surf(if(onAir)d.tile else d.panel,if(onAir)d.accent else d.line))
+                }
+                setPadding(18,0,18,0)
+                setOnClickListener{choose(e)}
+            }
+            stage.put(row,rowX,y,rowW,rowH,26f)
+            if(onAir)stage.put(TextView(context).apply{text="●";textSize=22f;setTextColor(d.accent);gravity=Gravity.CENTER},rowX+rowW-56,y,44,rowH,22f)
             if(index==at){row.requestFocus();back.nextFocusDownId=row.id;row.nextFocusUpId=back.id}
         }
     }
@@ -114,7 +164,7 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         at=index
         if(at<windowStart)windowStart=at
         else if(at>=windowStart+pageSize)windowStart=at-pageSize+1
-        val tag=if(atlasLogo==null)"channel-drawer-row-$at" else "atlas-drawer-row-$at"
+        val tag=when{atlasLogo!=null->"atlas-drawer-row-$at";cineDef!=null->"cine-drawer-row-$at";else->"channel-drawer-row-$at"}
         val visible=stage.findViewWithTag<View>(tag)
         if(visible!=null){
             visible.requestFocus()

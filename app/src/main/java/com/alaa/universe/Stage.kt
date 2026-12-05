@@ -113,7 +113,7 @@ class Stage(context: Context): ViewGroup(context) {
         c.drawColor(sceneBase(theme))
         c.drawBitmap(bitmap,null,RectF((width-dw)/2,(height-dh)/2,(width+dw)/2,(height+dh)/2),backgroundPaint)
     }
-    private fun sceneBase(theme:String)=when(theme){"graphite"->0xff0d1620.toInt();"aurora"->0xff121024.toInt();"gold"->0xff100f0a.toInt();"royal"->0xff061d55.toInt();else->0xff020b18.toInt()}
+    private fun sceneBase(theme:String)=when(theme){"graphite"->0xff0d1620.toInt();"aurora"->0xff121024.toInt();"gold"->0xff100f0a.toInt();"royal"->0xff061d55.toInt();else->CineThemes.def(theme)?.bg?:0xff020b18.toInt()}
     private fun renderBackground(theme:String,waves:Boolean):Bitmap {
         val bitmap=Bitmap.createBitmap(960,540,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(bitmap)
@@ -121,7 +121,7 @@ class Stage(context: Context): ViewGroup(context) {
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         val base=sceneBase(theme)
         canvas.drawColor(base)
-        val center=when(theme){"graphite"->0xff233546.toInt();"aurora"->0xff432b63.toInt();"gold"->0xff332e17.toInt();"royal"->0xff073d85.toInt();else->0xff0a2442.toInt()}
+        val center=when(theme){"graphite"->0xff233546.toInt();"aurora"->0xff432b63.toInt();"gold"->0xff332e17.toInt();"royal"->0xff073d85.toInt();else->CineThemes.def(theme)?.tile?:0xff0a2442.toInt()}
         p.shader=RadialGradient(1920*.50f,1080*.35f,1920*.63f,intArrayOf(center,base),null,Shader.TileMode.CLAMP)
         canvas.drawRect(0f,0f,1920f,1080f,p);p.shader=null
         if(!waves) {

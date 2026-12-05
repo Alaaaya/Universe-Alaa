@@ -26,6 +26,7 @@ class FullscreenControls(
     val live=item.kind=="live"
     private val harak=accent==Harak.GOLD
     private val atlas=accent==Atlas.mint
+    private val cineDef=CineThemes.byAccent(accent)
     private fun copy(ar:String,en:String)=if(atlas)ar else en
     private fun leadingControl()=atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
     private var atlasChannels:Control?=null
@@ -107,6 +108,7 @@ class FullscreenControls(
         progress.nextFocusDownId=pause.id;progress.nextFocusUpId=back.id;back.nextFocusDownId=if(live)pause.id else progress.id
         progress.nextFocusLeftId=progress.id;progress.nextFocusRightId=progress.id
         if(harak)applyHarak(subtitle)
+        if(cineDef!=null)applyCine(subtitle)
         if(atlas&&live)applyAtlasLive(back,image,subtitle)
         update()
     }
@@ -230,6 +232,27 @@ class FullscreenControls(
             stage.place(remaining,1620,915,200,40,24f)
             stage.place(heart,1740,970,74,74)
         }
+    }
+    /** Cine themes keep a single bottom pill dock: header hidden, small title top-left. */
+    private fun applyCine(subtitle:String) {
+        val d=cineDef?:return
+        val original=(0 until stage.childCount).map{stage.getChildAt(it)}
+        val keepButtons=buttons.toSet()
+        original.forEach{
+            val keep=it in keepButtons || it===progress || it===percent || it===total || it===remaining || it.tag=="elapsed-time"
+            if(!keep){it.visibility=View.GONE;it.isFocusable=false}
+        }
+        val back=buttons.firstOrNull{it.isFocusable} ?: return
+        stage.put(View(context).apply{
+            background=CineThemes.pill(d);tag="cine-player-dock"
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },60,940,1800,120)
+        val title=label(item.name,110,28,1000,48,26f).apply{setTextColor(d.fg);typeface=Typeface.DEFAULT_BOLD}
+        title.tag="cine-player-title"
+        label(subtitle,110,80,1000,34,20f).apply{setTextColor(d.muted);tag="cine-player-subtitle"}
+        buttons.forEach{it.bringToFront()}
+        progress.bringToFront();percent.bringToFront();total.bringToFront();remaining.bringToFront()
+        title.bringToFront()
     }
     private fun rounded(color:Int,r:Float)=GradientDrawable().apply{setColor(color);cornerRadius=r}
     private fun label(s:String,x:Int,y:Int,w:Int,h:Int,size:Float)=TextView(context).apply{
