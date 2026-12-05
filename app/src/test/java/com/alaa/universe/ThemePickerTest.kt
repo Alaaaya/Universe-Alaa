@@ -16,10 +16,8 @@ import org.robolectric.annotation.Config
 class ThemePickerTest {
     private val context get()=RuntimeEnvironment.getApplication()
     private val prefs get()=context.getSharedPreferences("appearance",0)
-    private val legacyClassic=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
-    private val legacyAtlas=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
-    private val classic=legacyClassic+CineThemes.names()
-    private val atlas=legacyAtlas
+    private val classic=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
+    private val atlas=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
     private fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{views(v.getChildAt(it))}else emptyList()
     private fun rows(s:UniverseScreen)=views(s).filterIsInstance<TextView>().filter{it.isClickable&&it.text.toString()!="Check for updates"}.filter{it.text.isNotEmpty()}
 
@@ -35,7 +33,7 @@ class ThemePickerTest {
         }
     }
     @Test fun retainedAppearancesKeepStoredSelectionAndHomeMode() {
-        for(theme in listOf("royal","harak",Atlas.ID,"graphite","aurora")+CineThemes.ALL.map{it.id}){
+        for(theme in listOf("royal","harak",Atlas.ID,"graphite","aurora")){
             for(home in listOf("classic","prayer")){
                 prefs.edit().clear().putString("theme",theme).putString("home",home).commit()
                 val before=prefs.all
@@ -61,9 +59,7 @@ class ThemePickerTest {
     }
     @Test fun exactPickerSetsAndRetainedSelectionsFromEveryPicker() {
         for(source in listOf("royal","harak",Atlas.ID,"graphite","aurora")){
-            // Atlas picker intentionally offers only the six legacy appearances;
-            // other pickers offer the six legacy plus all 14 cine styles (20 total).
-            for(i in (if(source==Atlas.ID)atlas else classic).indices){
+            for(i in classic.indices){
                 prefs.edit().clear().putString("theme",source).putString("home","classic").commit()
                 val s=UniverseScreen(context)
                 s.openThemes()
@@ -71,7 +67,7 @@ class ThemePickerTest {
                 assertEquals(if(source==Atlas.ID)atlas else classic,options.map{it.text.toString()})
                 assertFalse(views(s).filterIsInstance<TextView>().any{it.text.toString() in listOf("Red","Gold","Blue","أحمر","ذهبي","أزرق")})
                 assertTrue(options[i].performClick())
-                assertEquals(if(i==1)source else (listOf("royal","","harak",Atlas.ID,"graphite","aurora")+CineThemes.ALL.map{it.id})[i],s.theme)
+                assertEquals(if(i==1)source else listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i],s.theme)
                 assertEquals(if(i==1)"prayer" else "classic",s.homeTheme)
                 val restored=UniverseScreen(context)
                 assertEquals(s.theme,restored.theme);assertEquals(s.homeTheme,restored.homeTheme)

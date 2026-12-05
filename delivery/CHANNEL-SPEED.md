@@ -1,6 +1,6 @@
 # Universe — Channel startup speed (zap) optimization
 
-Branch: `mirsa/instant-catalogue28` — based on `7ee32de` (20 cine styles kept, none removed).
+Branch: `mirsa/instant-catalogue28` — base `a1f62bd`; the 14 styles added in `7ee32de` were removed completely, leaving only the 6 pre-existing styles plus this channel-zap speed optimization.
 
 ## What was slow
 
@@ -32,9 +32,9 @@ On every live channel switch (DPAD up/down, hidden zap, drawer pick, digit zap) 
   Full `fullscreen()` rebuild only happens when there is no reusable controls instance
   or the media kind changes. Favorite toggling and artwork read the *current* entry,
   so zapping no longer leaves them bound to the previous channel.
-- `FullscreenControls`: `showChannel()` retitles existing labels (generic, Atlas, Harak
-  and cine variants all tagged) and rebinds artwork — no view rebuild. `update()` exits
-  immediately while `INVISIBLE`.
+- `FullscreenControls`: `showChannel()` retitles existing labels (generic, Atlas and Harak,
+  all tagged) and rebinds artwork — no view rebuild. `update()` exits immediately while
+  `INVISIBLE`.
 - `ChannelOverlay`: page-aligned window (`windowStart` jumps whole pages), so stepping
   inside a page never re-renders.
 
@@ -61,4 +61,4 @@ Full unit suite: 206 tests, 0 failures, 5 skipped (`./gradlew :app:testDebugUnit
   cost above was removed.
 - Behaviour change for slow networks: connect/read timeouts are now 10 s / 15 s. Inactivity
   timeouts only; a reachable stream that delivers bytes is unaffected.
-- All 20 styles are untouched in look; selection of which to keep stays with Alaa.
+- The 14 cine styles added in `7ee32de` are removed completely; the 6 pre-existing styles are kept untouched.

@@ -12,12 +12,9 @@ import android.widget.*
 
 /** A shared native dialog skin. Platform dialog behavior, our surfaces and focus system. */
 object PremiumDialogs {
-    fun accent(c:Context):Int{
-        val theme=c.getSharedPreferences("appearance",0).getString("theme",if(c.packageName.endsWith(".atlaspreview")) Atlas.ID else "harak")!!
-        return CineThemes.def(theme)?.accent ?: when(theme){
-            "harak"->Harak.GOLD;Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt()
-            "gold"->0xffd8b602.toInt();"blue","royal"->0xff518df4.toInt();else->0xffed3446.toInt()
-        }
+    fun accent(c:Context):Int=when(c.getSharedPreferences("appearance",0).getString("theme",if(c.packageName.endsWith(".atlaspreview")) Atlas.ID else "harak")){
+        "harak"->Harak.GOLD;Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt()
+        "gold"->0xffd8b602.toInt();"blue","royal"->0xff518df4.toInt();else->0xffed3446.toInt()
     }
     fun dp(c:Context,n:Int)=(n*c.resources.displayMetrics.density).toInt()
     fun surface(c:Context,color:Int,stroke:Int=0x334f6077):GradientDrawable=GradientDrawable().apply{
