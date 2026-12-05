@@ -47,6 +47,7 @@ object PrayerTimes {
      val html=conn.inputStream.bufferedReader().use{it.readText().also{v->require(v.length<=500000)}}
      val config=extract(html);require(times(config,date(),date())!=null)
      context.getSharedPreferences("prayer-cache",0).edit().putString("config",config.toString()).putString("date",date()).apply()
+     runCatching { AdhanScheduler.schedule(context) }
     }finally{conn.disconnect()}
    }catch(_:Exception){}finally{done()}
   }.apply{isDaemon=true;name="prayer-refresh"}.start()

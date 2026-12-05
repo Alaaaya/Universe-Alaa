@@ -147,13 +147,14 @@ class UniverseScreen(context:Context): FrameLayout(context) {
                     findViewWithTag<TextView>("classic-home-date")?.text=homeDate()
                 }
             }
-            if(++prayerTickCount%15==0)PrayerTimes.refresh(context){post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
+            if(++prayerTickCount%15==0)PrayerTimes.refresh(context){runCatching { AdhanScheduler.schedule(context) };post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
             postDelayed(this,60000)
         }
     }
     override fun onAttachedToWindow(){
         super.onAttachedToWindow();postDelayed(prayerTick,60000)
-        PrayerTimes.refresh(context){post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
+        runCatching { AdhanScheduler.schedule(context) }
+        PrayerTimes.refresh(context){runCatching { AdhanScheduler.schedule(context) };post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
     }
     override fun onDetachedFromWindow(){removeCallbacks(prayerTick);super.onDetachedFromWindow()}
     private fun glass(color:Int,stroke:Int,radius:Float=24f)=surface(color,stroke).apply{cornerRadius=radius}
@@ -251,6 +252,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }}.toMutableList()
         val active=if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else if(theme=="graphite")4 else if(theme=="aurora")5 else 0
         val updates=button(if(arabic)"التحقّق من تحديث التطبيق" else "Check for updates",if(arabic)100 else 1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()}
+        val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",if(arabic)100 else 1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog() else home()}
+        val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",if(arabic)100 else 1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog() else home()}}
         fun paint(v:TextView,f:Boolean,selected:Boolean){
             v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
         }
@@ -263,6 +266,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }
         rows.forEachIndexed{i,v->connect(v,i);if(arabic)v.nextFocusLeftId=updates.id else v.nextFocusRightId=updates.id}
         connect(updates,-1);if(arabic)updates.nextFocusRightId=rows[active].id else updates.nextFocusLeftId=rows[active].id
+        connect(adhanToggle,-1);if(arabic)adhanToggle.nextFocusRightId=rows[active].id else adhanToggle.nextFocusLeftId=rows[active].id
+        connect(adhanVoice,-1);if(arabic)adhanVoice.nextFocusRightId=rows[active].id else adhanVoice.nextFocusLeftId=rows[active].id
+        if(arabic){updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id} else {updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id}
         if(back!=null){rows.first().nextFocusUpId=back.id;updates.nextFocusUpId=back.id;back.nextFocusDownId=rows[active].id}
         focus(rows[active])
 

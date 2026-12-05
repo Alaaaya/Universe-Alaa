@@ -29,10 +29,10 @@ class PlaybackSession(
     private val status:(String)->Unit,
     private val progressChanged:(MediaEntry,Long,Long,Boolean)->Unit = { _,_,_,_-> },
     private val seriesScope:()->String? = { null }
-) {
+) : AdhanChannel {
     constructor(context:Context, fixed:ProviderRepository, status:(String)->Unit):this(context,{fixed},status)
     private val repository get()=repositoryProvider()
-    init { androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF) }
+    init { androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF); AdhanManager.attach(this) }
     internal var statusMessage=""
         private set
     private fun playbackStatus(message:String){statusMessage=message;status(message)}
@@ -47,6 +47,26 @@ class PlaybackSession(
         checkpoint()
         if(player?.isPlaying==true)progressHandler.postDelayed(this,10_000L)
     }}
+    private var adhanPaused=false
+    override fun isPlayingForAdhan():Boolean = player?.isPlaying==true
+    override fun pauseForAdhan():Boolean {
+        val p=player?:return false
+        if(!p.playWhenReady && !p.isPlaying)return false
+        val wasPlaying=p.isPlaying||p.playWhenReady
+        if(!wasPlaying)return false
+        adhanPaused=true
+        try{p.pause()}catch(_:Exception){}
+        try{checkpoint()}catch(_:Exception){}
+        return true
+    }
+    override fun resumeAfterAdhan() {
+        val p=player?:return
+        if(!adhanPaused)return
+        adhanPaused=false
+        try{p.play()}catch(_:Exception){}
+        scheduleCheckpoint()
+    }
+    fun detachAdhan(){ AdhanManager.detach(this) }
     private fun checkpoint(ended:Boolean=false){
         val current=entry?:return
         if(current.kind=="live")return
@@ -163,6 +183,15 @@ class PlaybackSession(
     fun moreMenu(){
         val vod=entry?.kind in setOf("movie","episode")
         val items=mutableListOf<Pair<String,()->Unit>>()
+        items.add((if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل") to {
+            val nowOn=!AdhanPrefs.isEnabled(context)
+            AdhanPrefs.setEnabled(context,nowOn)
+            if(nowOn)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context)
+            status(if(nowOn)"Adhan enabled" else "Adhan disabled")
+        })
+        items.add("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}" to {
+            AdhanVoicePicker.show(context) { status("تم اختيار صوت المؤذّن") }
+        })
         if(vod){items.add("Audio track" to {tracks(C.TRACK_TYPE_AUDIO)});items.add("Subtitle track" to {tracks(C.TRACK_TYPE_TEXT)});items.add("Subtitle appearance" to {subtitleAppearanceMenu()});items.add("Playback speed" to {speedMenu()})}
         items.add("Aspect ratio" to {aspectRatioMenu()});items.add("Sleep timer" to {sleepTimerMenu()})
         PremiumDialogs.builder(context).setTitle("Playback options").setItems(items.map{it.first}.toTypedArray()){_,i->items.getOrNull(i)?.second?.invoke()}.show()
