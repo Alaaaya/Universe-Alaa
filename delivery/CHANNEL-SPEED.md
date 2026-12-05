@@ -50,7 +50,7 @@ Median of 5, Robolectric (`FullscreenControlsTest.zapFastPathBeatsFullRebuild`):
 View-tree invariants asserted: zap reuses the **same** `FullscreenControls` and the
 **same** `PlayerView` instance, title updates, hidden zap keeps controls `INVISIBLE`.
 
-Full unit suite: 206 tests, 0 failures, 5 skipped (`./gradlew :app:testDebugUnitTest :app:assembleDebug`).
+Full unit suite after removing the 14 cine styles: 204 tests, 0 failures, 5 skipped (`./gradlew :app:testDebugUnitTest :app:assembleDebug`).
 
 ## Limits
 
