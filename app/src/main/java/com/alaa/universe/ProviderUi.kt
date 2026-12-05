@@ -49,7 +49,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         browseLists.clear();pendingLists.clear();currentList=emptyList()
     }
     private fun indexReady():Boolean = indexedSnapshot===snapshot && indexedRepository===repository &&
-        indexedRevision==(if(testMode)0L else repository.visibilityRevision) && browseIndex!=null
+        indexedRevision==repository.visibilityRevision && browseIndex!=null
     private fun ensureBrowseIndex():Boolean {
         if(indexReady())return true
         if(indexPending)return false
@@ -59,9 +59,9 @@ class ProviderUi(private val screen:UniverseScreen) {
         val serial=++indexSerial
         indexPending=true
         val work={
-            val visibility=if(testMode)null else target.visibility()
+            val visibility=runCatching{target.visibility()}.getOrNull()
             val built=BrowseIndex(source,{visibility?.allows(it)!=false},
-                {visibility?.policy?.allows(it.kind,listOf(it.id))!=false})
+                {visibility?.allowsCategory(it.kind,it.id)!=false})
             Triple(built,visibility?.revision?:0L,serial)
         }
         val install:(Triple<BrowseIndex,Long,Int>)->Unit={ (built,revision,ticket)->
@@ -173,8 +173,10 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun showItemMenu(target:MoveTarget){
         val scope=orderScope(target.categoryRow)
         val entry=if(target.categoryRow)null else currentList.firstOrNull{it.id==target.id}
+        val isRealCategory = target.categoryRow && target.id.isNotBlank() && target.id!="favorites" && target.id!="recent"
         val labels=mutableListOf("نقل")
         if(entry!=null)labels.add(if(identity(entry) in favorites)"احذف من المفضلة" else "أضف إلى المفضلة")
+        if(isRealCategory)labels.add("إخفاء")
         val menu=PremiumDialogs.builder(context).setTitle("خيارات العنصر").setItems(labels.toTypedArray()){_,which->
             clearMoveInput()
             if(scope!=orderScope(target.categoryRow))return@setItems
@@ -182,6 +184,10 @@ class ProviderUi(private val screen:UniverseScreen) {
             else if(entry!=null){
                 if(!favorites.add(identity(entry)))favorites.remove(identity(entry))
                 saveState();browse(mode,categoryOnlyView)
+            } else if(which==1 && isRealCategory){
+                val name=snapshot?.categories?.firstOrNull{it.kind==mode && it.id==target.id}?.name
+                    ?: kindCategories().firstOrNull{it.id==target.id}?.name ?: target.id
+                hideCategoryFromUi(mode, target.id, name)
             }
         }.create()
         // The dialog owns the window as soon as it opens. Consume the initiating
@@ -227,6 +233,70 @@ class ProviderUi(private val screen:UniverseScreen) {
         browse(mode,categoryOnlyView)
     }
     private fun clearMoveInput(){main.removeCallbacks(longOk);pendingMove=null;pendingClick=null;heldOk=null;longStarted=false;pendingSave=false}
+    fun hiddenCount(): Int = repository.hiddenLocalSnapshot().values.sumOf { it.size }
+    fun hideCategoryFromUi(kind: String, id: String, name: String) {
+        val ok = runCatching { repository.hideCategory(kind, id, name) }.getOrDefault(false)
+        if (!ok) { toast("ما قدرنا نخفي هالفئة"); return }
+        orderRevision++; browseLists.clear(); pendingLists.clear(); invalidateBrowseIndex()
+        // If the hidden category was selected, fall back to All so the grid is not empty.
+        if (category == id && mode == kind) { category = ""; offset = 0; catOffset = 0 }
+        toast("تم إخفاء الفئة — تجدها في الإعدادات")
+        redrawBrowsePage()
+    }
+    fun unhideCategoryFromUi(kind: String, id: String) {
+        val ok = runCatching { repository.unhideCategory(kind, id) }.getOrDefault(false)
+        if (!ok) { toast("ما قدرنا نرجع هالفئة"); return }
+        orderRevision++; browseLists.clear(); pendingLists.clear(); invalidateBrowseIndex()
+        toast("تمت إعادة الفئة، عم حدّث القائمة…")
+        // Refresh category metadata on a worker, then redraw (entries load on open).
+        if (testMode) { redrawBrowsePage(); return }
+        val target = repository
+        val token = generation
+        worker.execute {
+            val result = runCatching { target.refreshCategories() }
+            main.post {
+                if (!closed && token == generation) {
+                    result.onSuccess { snapshot = it; orderRevision++; browseLists.clear(); redrawBrowsePage() }
+                    result.onFailure { redrawBrowsePage() }
+                }
+            }
+        }
+    }
+    fun showHiddenCategories() {
+        val grouped = repository.hiddenCategoriesForSettings()
+        val typeLabel = mapOf("live" to "القنوات", "vod" to "الأفلام", "series" to "المسلسلات")
+        val rows = mutableListOf<Pair<String, String>>() // (kind, id)
+        val labels = mutableListOf<String>()
+        for (t in listOf("live", "vod", "series")) {
+            val list = grouped[t].orEmpty()
+            if (list.isNotEmpty()) {
+                labels.add("— " + typeLabel[t] + " —")
+                for ((id, name) in list) { rows.add(t to id); labels.add(name + " · إظهار") }
+            }
+        }
+        if (labels.isEmpty()) {
+            PremiumDialogs.builder(context).setTitle("الفئات المخفية")
+                .setMessage("لا توجد فئات مخفية حالياً. اضغط مطوّلاً على فئة واختر إخفاء.")
+                .setPositiveButton("OK") { d, _ -> d.dismiss() }.show()
+            return
+        }
+        val titles = mutableListOf<String>()
+        // Items exclude section headers; headers are informational only.
+        val dialog = PremiumDialogs.builder(context).setTitle("الفئات المخفية")
+        // Use a clickable list of only unhide rows, with section context inside the label.
+        val itemLabels = mutableListOf<String>()
+        val itemKeys = mutableListOf<Pair<String, String>>()
+        for (t in listOf("live", "vod", "series")) {
+            for ((id, name) in grouped[t].orEmpty()) {
+                itemKeys.add(t to id)
+                itemLabels.add((typeLabel[t] ?: t) + ": " + name + " · إظهار")
+            }
+        }
+        dialog.setItems(itemLabels.toTypedArray()) { _, which ->
+            val (kind, id) = itemKeys[which]
+            unhideCategoryFromUi(kind, id)
+        }.setNegativeButton("إغلاق") { d, _ -> d.dismiss() }.show()
+    }
     private var selected:MediaEntry?=null
     private var episodeList=emptyList<MediaEntry>()
     private var season=0
@@ -771,9 +841,9 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun artwork(e:MediaEntry,x:Int,y:Int,w:Int,h:Int){
         if(!testMode && !repository.isVisible(e))return
         val uri=runCatching{ProviderRepository.validatedUrl(e.icon,imageHttpAllowed)}.getOrNull()?:return
-        val image=ImageView(context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;isFocusable=false}
+        val image=ImageView(context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;isFocusable=false;tag="poster-artwork-"+e.id}
         stage!!.put(image,x,y,w,h);pictures.add(image)
-        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString()).diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).override(w,h).timeout(15000).into(image)
+        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString()).diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).fitCenter().override(w,h).timeout(15000).into(image)
     }
     private fun bindChannelLogo(e:MediaEntry,image:ImageView) = bindChannelLogo(e,image,accent,64)
     private fun bindChannelLogo(e:MediaEntry,image:ImageView,placeholderTint:Int,decodeSize:Int) {
@@ -859,10 +929,11 @@ class ProviderUi(private val screen:UniverseScreen) {
                 image.removeOnAttachStateChangeListener(this)
             }
         })
+        image.scaleType=ImageView.ScaleType.FIT_CENTER;image.tag="poster-artwork-"+e.id
         val request={
             if(image.isAttachedToWindow && (testMode||repository.isVisible(e)))
                 com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString())
-                    .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false)
+                    .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).fitCenter()
                     .override(236,350).timeout(15000).into(image)
         }
         if(image.isAttachedToWindow)request() else image.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
@@ -1001,7 +1072,8 @@ class ProviderUi(private val screen:UniverseScreen) {
                 }
                 if(!live){
                     text(e.name.take(1),x+14,y+28,w-28,if(harak)220 else 265,60f).apply{gravity=Gravity.CENTER;setTextColor(accent)}
-                    artwork(e,x+5,y+5,w-10,if(harak)240 else 295)
+                    // Portrait 2:3, centered — full artwork, never cropped.
+                    if(harak) artwork(e,x+23,y+5,160,240) else artwork(e,x+28,y+5,197,295)
                     text(e.name,x+12,y+if(harak)246 else 310,w-24,52,if(harak)18f else 24f).apply{maxLines=2;gravity=Gravity.CENTER}
                 }
                 v.setOnKeyListener{_,key,event->
@@ -1190,8 +1262,9 @@ class ProviderUi(private val screen:UniverseScreen) {
                     v.setOnFocusChangeListener{_,focused->number.setTextColor(if(focused)Atlas.ink else Atlas.muted)}
                 } else {
                     val pad=9
-                    Atlas.poster(s,kind,offset+i,x+pad,y+pad,w-2*pad,248)
-                    artwork(e,x+pad,y+pad,w-2*pad,248)
+                    // Portrait 2:3 (160x240), centered — posters fully visible.
+                    Atlas.poster(s,kind,offset+i,x+49,y+pad,160,240)
+                    artwork(e,x+49,y+pad,160,240)
                     Atlas.label(s,e.name,x+16,y+265,w-32,52,28f,Atlas.fg,true).apply{
                         maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }
@@ -1289,7 +1362,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val e=selected?:run{browse(if(series)"series" else "movie");return}
         playback.stop();reset();header(e.name,atlasAlreadyLeft=true)
         text(e.name,if(atlas)1300 else if(harak)348 else 80,if(harak)182 else 200,if(harak)246 else 540,if(harak)368 else 630,if(harak)32f else 55f).apply{maxLines=7;gravity=Gravity.CENTER;background=surface(0x55233149)}
-        artwork(e,if(atlas)1305 else if(harak)350 else 85,if(harak)184 else 205,if(harak)242 else 530,if(harak)364 else 620)
+        if(harak) artwork(e,350,184,242,364) else artwork(e,(if(atlas)1305 else 85)+58,205,413,620)
         if(!series){
             if(harak)Harak.label(stage!!,e.name,650,182,1170,90,48f,true)
             if(atlas)Atlas.label(stage!!,e.name,75,176,1130,82,52f,Atlas.fg,true,false)
@@ -1439,7 +1512,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val item=playback.entry?:return
         if(playback.player==null)return
         full=true;reset()
-        val target=PlayerView(context).apply{useController=false;isFocusable=false}
+        val target=PlayerView(context).apply{useController=false;isFocusable=false;tag="fullscreen-player"}
         stage!!.put(target,0,0,1920,1080);playback.attach(target)
         val subtitle=fullscreenSubtitle(item)
         val favoriteItem=selected?.takeIf{it.kind=="series" && item.kind=="episode"}?:item
@@ -1627,6 +1700,19 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun playChecked(entry:MediaEntry,resumePositionMs:Long=0L) {
         if(panelSelected && !panel.tick())return
         endedPlaybackKey=""
+        // Movies: fetch the real container_extension first (fixes wrong .mp4 URLs).
+        if (!testMode && entry.kind == "movie" && runCatching { repository.login()?.m3uUrl.isNullOrBlank() }.getOrDefault(false)) {
+            val token = generation
+            val load = runCatching { repository.prepareVodInfo(entry) }.getOrNull()
+            if (load != null) {
+                val target = repository
+                worker.execute {
+                    val enriched = runCatching { load() }.getOrNull() ?: entry
+                    main.post { if(!closed && token == generation) playback.play(enriched, resumePositionMs) }
+                }
+                return
+            }
+        }
         playback.play(entry,resumePositionMs)
     }
     fun stop(){moving=null;clearMoveInput();foreground=false;updatePanelProgress(null);main.removeCallbacks(panelTick);main.removeCallbacks(panelPoll);detailGeneration++;playback.stop();if(full){full=false;screen.home()}}

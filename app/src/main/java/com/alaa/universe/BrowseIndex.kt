@@ -27,13 +27,25 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             val visible = Positions()
             val byKind = linkedMapOf<String, Positions>()
             val byGroup = linkedMapOf<String, MutableMap<String, Positions>>()
+            val seenByGroup = linkedMapOf<String, MutableMap<String, MutableSet<String>>>()
             val featured = ArrayList<MediaEntry>(6)
             rows.forEachIndexed { i, entry ->
                 if (entry.kind == "episode" || !allows(entry)) return@forEachIndexed
                 noteSortData(entry)
                 visible.add(i)
                 byKind.getOrPut(entry.kind) { Positions() }.add(i)
-                byGroup.getOrPut(entry.kind) { linkedMapOf() }.getOrPut(entry.categoryId) { Positions() }.add(i)
+                // Same plural-membership rule as the unpacked branch below: an entry
+                // belongs to every category in categoryIds (deduped per group), so
+                // selecting any of its categories lists it. M3U rows carry a single
+                // membership; this keeps packed/live/movie/series parity.
+                val memberships = entry.categoryIds.takeIf { it.isNotEmpty() } ?: setOf(entry.categoryId)
+                val seenForKind = seenByGroup.getOrPut(entry.kind) { linkedMapOf() }
+                val kindGroups = byGroup.getOrPut(entry.kind) { linkedMapOf() }
+                for (id in memberships) {
+                    if (seenForKind.getOrPut(id) { linkedSetOf() }.add(entry.id)) {
+                        kindGroups.getOrPut(id) { Positions() }.add(i)
+                    }
+                }
                 if (featured.size < 6 && (entry.kind == "movie" || entry.kind == "series")) featured.add(entry)
             }
             all = if (visible.size == rows.size) rows else visible.view(rows)
@@ -46,8 +58,20 @@ internal class BrowseIndex(snapshot: ProviderSnapshot, allows: (MediaEntry) -> B
             all = rows.filter { it.kind != "episode" && allows(it) }
             all.forEach(::noteSortData)
             kinds = all.groupBy { it.kind }
-            // Preserve primary-category semantics; categoryIds is ownership, not a UI duplicate.
-            groups = all.groupBy { it.kind to it.categoryId }
+            // A stream can belong to several categories (Xtream category_ids).
+            // Selecting any of its categories must list it, deduplicated per group.
+            val expanded = linkedMapOf<Pair<String, String>, MutableList<MediaEntry>>()
+            val seen = linkedMapOf<Pair<String, String>, MutableSet<String>>()
+            for (entry in all) {
+                val memberships = entry.categoryIds.takeIf { it.isNotEmpty() } ?: setOf(entry.categoryId)
+                for (id in memberships) {
+                    val key = entry.kind to id
+                    if (seen.getOrPut(key) { linkedSetOf() }.add(entry.id)) {
+                        expanded.getOrPut(key) { mutableListOf() } += entry
+                    }
+                }
+            }
+            groups = expanded
             home = all.asSequence().filter { it.kind == "movie" || it.kind == "series" }.take(6).toList()
         }
         live = indexLive(kinds["live"].orEmpty())

@@ -252,8 +252,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }}.toMutableList()
         val active=if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else if(theme=="graphite")4 else if(theme=="aurora")5 else 0
         val updates=button(if(arabic)"التحقّق من تحديث التطبيق" else "Check for updates",if(arabic)100 else 1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()}
-        val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",if(arabic)100 else 1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog() else home()}
-        val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",if(arabic)100 else 1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog() else home()}}
+        val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",if(arabic)100 else 1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog() else home()}.apply{tag="theme-adhan-toggle"}
+        val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",if(arabic)100 else 1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog() else home()}}.apply{tag="theme-adhan-voice"}
+        val hiddenRow=button("الفئات المخفية (${provider.hiddenCount()})",if(arabic)100 else 1240,575,570,100,32f){provider.showHiddenCategories()}.apply{tag="theme-hidden-categories"}
         fun paint(v:TextView,f:Boolean,selected:Boolean){
             v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
         }
@@ -268,7 +269,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         connect(updates,-1);if(arabic)updates.nextFocusRightId=rows[active].id else updates.nextFocusLeftId=rows[active].id
         connect(adhanToggle,-1);if(arabic)adhanToggle.nextFocusRightId=rows[active].id else adhanToggle.nextFocusLeftId=rows[active].id
         connect(adhanVoice,-1);if(arabic)adhanVoice.nextFocusRightId=rows[active].id else adhanVoice.nextFocusLeftId=rows[active].id
-        if(arabic){updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id} else {updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id}
+        connect(hiddenRow,-1);if(arabic)hiddenRow.nextFocusRightId=rows[active].id else hiddenRow.nextFocusLeftId=rows[active].id
+        if(arabic){updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id} else {updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id}
         if(back!=null){rows.first().nextFocusUpId=back.id;updates.nextFocusUpId=back.id;back.nextFocusDownId=rows[active].id}
         focus(rows[active])
 
@@ -279,32 +281,51 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }
-    private fun atlasSettings(focusDrawer:Boolean=false){
+    private fun atlasSettings(focusDrawer:Boolean=false, focusAdhanIndex:Int=-1){
         val back=BackButton.add(stage,Atlas.mint){back()}
         Atlas.heading(stage,"الإعدادات","خصّص المظهر وأدر مكتبة المشاهدة")
         Atlas.section(stage,"المظهر",1020,187,846,60)
         Atlas.section(stage,"المصدر والتطبيق",54,187,908,60)
-        Atlas.block(stage,1007,251,872,740,Atlas.panel,25f,Atlas.line)
-        Atlas.block(stage,41,251,934,414,Atlas.panel,25f,Atlas.line)
-        Atlas.block(stage,54,690,908,270,Atlas.panel,28f,Atlas.line)
+        // Pre-mirror: right column = themes + active-theme strip; left column = tools + adhan.
+        // Mirroring moves themes to the left and tools+adhan to the right.
+        Atlas.block(stage,1007,251,872,460,Atlas.panel,25f,Atlas.line)
+        Atlas.block(stage,1007,727,872,264,Atlas.panel,28f,Atlas.line)
+        Atlas.block(stage,41,251,934,814,Atlas.panel,25f,Atlas.line)
         val prayerActive=homeTheme=="prayer"
-        Atlas.chip(stage,if(prayerActive)"PRAYER" else "ATLAS",84,713,138,43)
-        Atlas.icon(stage,R.drawable.ic_settings,847,723,58)
-        Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",255,717,555,68,50f,Atlas.fg,true)
-        Atlas.label(stage,"الثيم النشط",190,788,620,48,29f,Atlas.mint,true)
-        Atlas.label(stage,"واجهة عربية للريموت واللمس",166,869,733,55,31f,Atlas.muted)
+        Atlas.chip(stage,if(prayerActive)"PRAYER" else "ATLAS",1037,750,138,43)
+        Atlas.icon(stage,R.drawable.ic_settings,1764,760,58)
+        Atlas.label(stage,if(prayerActive)"صلاة الغروب" else "أطلس",1208,754,555,68,50f,Atlas.fg,true)
+        Atlas.label(stage,"الثيم النشط",1143,825,620,48,29f,Atlas.mint,true)
+        Atlas.label(stage,"واجهة عربية للريموت واللمس",1119,886,733,55,31f,Atlas.muted)
         val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق").mapIndexed{i,title->
-            Atlas.row(stage,title,1020,267+i*103,846,86,34f,i==if(prayerActive)1 else 3){selectAppearance(i)}
+            Atlas.row(stage,title,1020,267+i*72,846,62,30f,i==if(prayerActive)1 else 3){selectAppearance(i)}
         }
         val tools=listOf(
-            Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,86,34f){provider.loginDialog()},
-            Atlas.row(stage,"تحديث المكتبة",54,370,908,86,34f){provider.refresh()},
-            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,473,908,86,34f){(context as? HomeActivity)?.updater?.check()},
-            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",54,566,908,86,34f){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
+            Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,60,30f){provider.loginDialog()},
+            Atlas.row(stage,"تحديث المكتبة",54,332,908,60,30f){provider.refresh()},
+            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,397,908,60,30f){(context as? HomeActivity)?.updater?.check()},
+            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",54,462,908,60,30f){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
         )
-        Atlas.vertical(themes);Atlas.vertical(tools)
+        Atlas.section(stage,"الأذان",54,535,908,37)
+        val voiceIdx=AdhanPrefs.voiceIndex(context)
+        val adhanToggle=Atlas.row(stage,if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",54,585,908,60,29f,AdhanPrefs.isEnabled(context)){
+            val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on)
+            if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);reset();atlasSettings(focusAdhanIndex=0)
+        }.apply{tag="atlas-adhan-toggle"}
+        val adhanVoices=AdhanVoices.ALL.mapIndexed{i,v->
+            val label=if(i==voiceIdx)v.label+" ✓" else v.label
+            Atlas.row(stage,label,54,650+i*65,908,60,29f,i==voiceIdx){
+                AdhanPrefs.setVoiceIndex(context,i);reset();atlasSettings(focusAdhanIndex=1+i)
+            }.apply{tag="atlas-adhan-voice-$i"}
+        }
+        val hiddenRow=Atlas.row(stage,"الفئات المخفية (${provider.hiddenCount()})",54,978,908,60,29f,false){provider.showHiddenCategories()}.apply{tag="atlas-hidden-categories"}
+        Atlas.vertical(themes);Atlas.vertical(tools);Atlas.vertical(adhanVoices)
+        tools.last().nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=tools.last().id
         themes.forEachIndexed{i,v->v.nextFocusLeftId=tools[i.coerceAtMost(tools.lastIndex)].id}
         tools.forEachIndexed{i,v->v.nextFocusRightId=themes[i].id}
+        adhanToggle.nextFocusRightId=themes[0].id
+        adhanVoices.forEachIndexed{i,v->v.nextFocusRightId=themes[i.coerceAtMost(themes.lastIndex)].id}
+        adhanVoices.last().nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoices.last().id;hiddenRow.nextFocusRightId=themes[0].id
         tools.first().nextFocusUpId=back.id;themes.first().nextFocusUpId=back.id
         stage.mirrorAtlasScene()
         // Mirroring places the columns, but Arabic in this screen still reads right-aligned.
@@ -316,7 +337,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             }
         }
         back.nextFocusDownId=themes.first().id;back.nextFocusRightId=tools.first().id
-        focus(if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
+        focus(if(focusAdhanIndex>=0) (if(focusAdhanIndex==0)adhanToggle else adhanVoices[(focusAdhanIndex-1).coerceIn(0,adhanVoices.lastIndex)]) else if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
     }
     private fun daysLeft()=provider.snapshot?.let{it.expires?.let{_->it.daysLeft(System.currentTimeMillis()).toString()}?:"Unlimited / unknown"}?:"—"
     fun categories() {

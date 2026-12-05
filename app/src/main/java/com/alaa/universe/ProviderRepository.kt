@@ -58,12 +58,20 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
 
     // UI indexes are valid only for this exact visibility epoch. Changes invalidate before IO.
     @Volatile internal var visibilityRevision = 0L; private set
-    internal data class Visibility(val revision: Long, val policy: CategoryPolicy?, val memberships: Map<String, Set<String>>) {
-        fun allows(entry: MediaEntry) = policy?.allows(entry.kind,
-            entry.categoryIds + memberships[entry.kind+":"+entry.id].orEmpty()) != false
+    internal data class Visibility(val revision: Long, val policy: CategoryPolicy?, val hidden: Map<String, Set<String>>, val memberships: Map<String, Set<String>>) {
+        private fun hiddenType(kind: String) = when(kind) { "movie" -> "vod"; "episode" -> "series"; else -> kind }
+        fun allows(entry: MediaEntry): Boolean {
+            val ids = entry.categoryIds + memberships[entry.kind+":"+entry.id].orEmpty()
+            if (policy?.allows(entry.kind, ids) == false) return false
+            return ids.none { it in hidden[hiddenType(entry.kind)].orEmpty() }
+        }
+        fun allowsCategory(kind: String, id: String): Boolean {
+            if (policy?.allows(kind, listOf(id)) == false) return false
+            return id !in hidden[hiddenType(kind)].orEmpty()
+        }
     }
     internal fun visibility(): Visibility = synchronized(stateLock) {
-        ensureLoaded(); Visibility(visibilityRevision, policy, memberships.toMap())
+        ensureLoaded(); Visibility(visibilityRevision, policy, hiddenLocal.mapValues { it.value.keys.toSet() }, memberships.toMap())
     }
     private var initialized = false
     private var manifest: JSONObject? = null
@@ -73,14 +81,73 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     private var policy: CategoryPolicy? = null
     // Payload-free ownership tombstones prevent refresh from resurrecting shared hidden items.
     private var memberships = linkedMapOf<String,Set<String>>()
+    // Local hides (long-press > Hide): id -> display name, keyed by panel type live/vod/series.
+    private var hiddenLocal: Map<String, Map<String, String>> = emptyMap()
     private fun memberKey(e:MediaEntry)=e.kind+":"+e.id
     private val connections = mutableSetOf<HttpURLConnection>()
     private fun invalidate() { ++generation; connections.toList().forEach { it.disconnect() }; connections.clear() }
     internal fun categoryPolicy(): CategoryPolicy? = synchronized(stateLock) { ensureLoaded(); policy }
-    internal fun isVisible(entry: MediaEntry): Boolean = synchronized(stateLock) { ensureLoaded(); policy?.allows(entry.kind, entry.categoryIds+memberships[memberKey(entry)].orEmpty()) != false }
+    private fun hiddenType(kind: String) = when(kind) { "movie" -> "vod"; "episode" -> "series"; else -> kind }
+    internal fun isVisible(entry: MediaEntry): Boolean = synchronized(stateLock) {
+        ensureLoaded(); val ids = entry.categoryIds+memberships[memberKey(entry)].orEmpty()
+        policy?.allows(entry.kind, ids) != false && ids.none { it in hiddenLocal[hiddenType(entry.kind)].orEmpty() }
+    }
     private fun checkTicket(ticket: Long) = synchronized(stateLock) { check(ticket == generation) }
     private fun allowed(kind: String, ids: Collection<String>, ticket: Long): Boolean = synchronized(stateLock) {
-        check(ticket == generation); policy?.allows(kind, ids) != false
+        check(ticket == generation); policy?.allows(kind, ids) != false && ids.none { it in hiddenLocal[hiddenType(kind)].orEmpty() }
+    }
+    internal fun hiddenLocalSnapshot(): Map<String, Map<String, String>> = synchronized(stateLock) { ensureLoaded(); hiddenLocal.mapValues { it.value.toMap() } }
+    internal fun isHiddenCategory(kind: String, id: String): Boolean = synchronized(stateLock) { ensureLoaded(); hiddenLocal[hiddenType(kind)]?.containsKey(id) == true }
+    private fun hiddenLocalToJson(): String {
+        val j = JSONObject()
+        for (k in listOf("live","vod","series")) {
+            val o = JSONObject()
+            hiddenLocal[k]?.forEach { (id, name) -> o.put(id, name) }
+            j.put(k, o)
+        }
+        return j.toString()
+    }
+    private fun persistHiddenLocalLocked() { vault.write("hidden-local", hiddenLocalToJson()) }
+    internal fun hideCategory(kind: String, id: String, name: String): Boolean = safe { synchronized(stateLock) {
+        ensureLoaded()
+        if (id.isBlank() || id == "favorites" || id == "recent") return@synchronized false
+        val t = hiddenType(kind)
+        if (hiddenLocal[t]?.containsKey(id) == true) return@synchronized false
+        val before = cached()
+        ++visibilityRevision
+        val next = hiddenLocal.toMutableMap()
+        val m = LinkedHashMap(hiddenLocal[t].orEmpty()); m[id] = name.ifBlank { id }; next[t] = m
+        hiddenLocal = next
+        persistHiddenLocalLocked()
+        invalidate()
+        vault.deletePrefix("episodes_")
+        if (before != null && activeLogin != null) {
+            val cleanHidden = hiddenLocal
+            val clean = before.copy(
+                entries = filterEntries(before.entries) { (policy?.allows(it.kind, it.categoryIds) != false) && it.categoryIds.none { cid -> cid in cleanHidden[hiddenType(it.kind)].orEmpty() } },
+                categories = before.categories.filter { (policy?.allows(it.kind, listOf(it.id)) != false) && it.id !in cleanHidden[hiddenType(it.kind)].orEmpty() })
+            persist(activeLogin!!, clean, generation)
+        } else {
+            activeSnapshot = null
+        }
+        true
+    } }
+    internal fun unhideCategory(kind: String, id: String): Boolean = safe { synchronized(stateLock) {
+        ensureLoaded()
+        val t = hiddenType(kind)
+        if (hiddenLocal[t]?.containsKey(id) != true) return@synchronized false
+        ++visibilityRevision
+        val next = hiddenLocal.toMutableMap()
+        val m = LinkedHashMap(hiddenLocal[t].orEmpty()); m.remove(id); next[t] = m
+        hiddenLocal = next
+        persistHiddenLocalLocked()
+        invalidate()
+        vault.deletePrefix("episodes_")
+        activeSnapshot = null
+        true
+    } }
+    internal fun hiddenCategoriesForSettings(): Map<String, List<Pair<String, String>>> = synchronized(stateLock) {
+        ensureLoaded(); hiddenLocal.mapValues { (_, m) -> m.entries.map { it.key to it.value }.sortedBy { it.second } }
     }
     /** Serial reconciliation precedes every cache read/publication and invalidates ALL stale jobs. */
     internal fun applyCategoryPolicy(next: CategoryPolicy): Boolean = safe { synchronized(stateLock) {
@@ -114,6 +181,19 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
     private fun ensureLoaded() {
         if (initialized) return
         policy = vault.read("category-policy")?.let { CategoryPolicy.restore(JSONObject(it)) }
+        hiddenLocal = runCatching {
+            val raw = vault.read("hidden-local") ?: return@runCatching emptyMap<String, Map<String, String>>()
+            val j = JSONObject(raw)
+            listOf("live", "vod", "series").associateWith { k ->
+                val o = j.optJSONObject(k)
+                if (o == null) emptyMap<String, String>() else {
+                    val m = linkedMapOf<String, String>()
+                    val names = o.names()
+                    if (names != null) for (i in 0 until names.length()) { val cid = names.getString(i); m[cid] = o.optString(cid, cid) }
+                    m
+                }
+            }
+        }.getOrDefault(emptyMap())
         memberships = linkedMapOf()
         vault.read("category-memberships")?.let { raw ->
             val record=JSONObject(raw)
@@ -196,9 +276,12 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                     objects(state.getJSONArray("categories")).map { MediaCategory(it.getString("id"), it.getString("name"), it.getString("kind")) }, state.getLong("updated"))
             }
         }
-        activeSnapshot = activeSnapshot?.let { snap -> policy?.takeIf { it.hasHides }?.let { p -> snap.copy(
-            entries = filterEntries(snap.entries) { p.allows(it.kind, it.categoryIds) },
-            categories = snap.categories.filter { p.allows(it.kind, listOf(it.id)) }) } ?: snap }
+        activeSnapshot = activeSnapshot?.let { snap ->
+            val p = policy?.takeIf { it.hasHides }
+            if (p == null && hiddenLocal.values.none { it.isNotEmpty() }) snap else snap.copy(
+                entries = filterEntries(snap.entries) { (p?.allows(it.kind, it.categoryIds) != false) && it.categoryIds.none { cid -> cid in hiddenLocal[hiddenType(it.kind)].orEmpty() } },
+                categories = snap.categories.filter { (p?.allows(it.kind, listOf(it.id)) != false) && it.id !in hiddenLocal[hiddenType(it.kind)].orEmpty() })
+        }
         // Recover an interrupted policy rewrite before exposing any old disk payload.
         if (policy != null && activeSnapshot != null && activeLogin != null && manifest?.optString("policyKey") != policy!!.toJson().toString()) {
             vault.deletePrefix("episodes_")
@@ -396,17 +479,73 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         } }
         operation
     }
+    // One-shot container-extension overrides from get_vod_info / error retry.
+    private val vodExtensionOverrides = linkedMapOf<String, String>()
+    internal fun effectiveExtension(entry: MediaEntry): String {
+        val override = synchronized(stateLock) { vodExtensionOverrides[entry.kind + ":" + entry.id] }
+        return extension(override ?: entry.extension)
+    }
+    internal fun rememberVodExtension(kind: String, id: String, ext: String) {
+        if (kind != "movie" && kind != "episode") return
+        val clean = ext.trim().lowercase().takeIf { Regex("[A-Za-z0-9]{1,10}").matches(it) } ?: return
+        synchronized(stateLock) { vodExtensionOverrides[kind + ":" + id] = clean }
+    }
+    internal fun retryExtensionFor(entry: MediaEntry): String = if (effectiveExtension(entry) == "mp4") "mkv" else "mp4"
+    internal fun mimeTypeForExtension(extRaw: String): String? = when (extRaw.trim().lowercase()) {
+        "mp4", "m4v", "mov", "3gp", "3gpp" -> "video/mp4"
+        "webm" -> "video/webm"
+        "mkv" -> "video/x-matroska"
+        "avi" -> "video/x-msvideo"
+        "m3u8" -> "application/vnd.apple.mpegurl"
+        "ts" -> null
+        else -> null
+    }
+    internal fun mimeTypeFor(entry: MediaEntry): String? = mimeTypeForExtension(effectiveExtension(entry))
+    data class VodInfo(val containerExtension: String?, val movieImage: String?, val plot: String?, val rating: Double?)
+    internal fun parseVodInfo(body: String): VodInfo? = runCatching {
+        val j = JSONObject(body)
+        val info = j.optJSONObject("info") ?: j
+        val extRaw = info.optString("container_extension", "").ifBlank { j.optString("container_extension", "") }
+        val ext = extRaw.trim().lowercase().takeIf { Regex("[A-Za-z0-9]{1,10}").matches(it) }
+        val image = info.optString("movie_image", "").ifBlank { j.optString("movie_image", "") }.ifBlank { null }
+        val plot = info.optString("plot", "").ifBlank { j.optString("plot", "") }.ifBlank { null }
+        val rating = info.optString("rating", "").ifBlank { j.optString("rating", "") }.toDoubleOrNull()
+        VodInfo(ext, image, plot, rating)
+    }.getOrNull()
+    fun vodInfo(movie: MediaEntry): MediaEntry = prepareVodInfo(movie).invoke()
+    internal fun prepareVodInfo(movie: MediaEntry): () -> MediaEntry = safe {
+        require(movie.kind == "movie") { "VOD info is only available for movies." }
+        val request = synchronized(stateLock) { ensureLoaded(); (activeLogin ?: error("Connect a provider first.")) to generation }
+        val l = request.first
+        check(allowed(movie.kind, movie.categoryIds, request.second) && isVisible(movie))
+        require(l.m3uUrl.isBlank()) { "Playlist source has no VOD info." }
+        val operation: () -> MediaEntry = { safe {
+            checkTicket(request.second)
+            val body = fetch(api(l, "get_vod_info", "vod_id" to movie.id), l, request.second)
+            val info = parseVodInfo(body) ?: return@safe movie
+            var out = movie
+            if (info.containerExtension != null) {
+                rememberVodExtension(movie.kind, movie.id, info.containerExtension)
+                out = out.copy(extension = info.containerExtension)
+            }
+            if (!info.movieImage.isNullOrBlank() && info.movieImage != movie.icon) out = out.copy(icon = info.movieImage)
+            if (!info.plot.isNullOrBlank() && info.plot != movie.plot) out = out.copy(plot = info.plot)
+            if (info.rating != null && info.rating != movie.rating) out = out.copy(rating = info.rating)
+            out
+        } }
+        operation
+    }
     fun streamUrl(entry: MediaEntry): String = safe {
         check(isVisible(entry))
         val l = login() ?: error("Connect a provider first.")
         if (entry.directUrl.isNotBlank()) return@safe validatedUrl(entry.directUrl, l.allowHttp).toASCIIString()
         check(l.m3uUrl.isBlank()) { "Playlist stream URL is unavailable." }
         val type = when (entry.kind) { "live" -> "live"; "movie" -> "movie"; "episode" -> "series"; else -> error("Select an episode first.") }
-        val ext = if (entry.kind == "live") "ts" else extension(entry.extension)
+        val ext = if (entry.kind == "live") "ts" else effectiveExtension(entry)
         base(l) + "/$type/" + encode(l.username) + "/" + encode(l.password) + "/" + encode(entry.id) + "." + ext
     }
     fun clear() = synchronized(stateLock) {
-        ++visibilityRevision; invalidate(); vault.clear(); memberships.clear(); policy = null; activeLogin = null; activeSnapshot = null; manifest = null; initialized = true
+        ++visibilityRevision; invalidate(); vault.clear(); memberships.clear(); policy = null; hiddenLocal = emptyMap(); vodExtensionOverrides.clear(); activeLogin = null; activeSnapshot = null; manifest = null; initialized = true
     }
 
     private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean): ProviderSnapshot {
@@ -453,21 +592,29 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         val rows = mutableListOf<MediaEntry>()
         arrayRows(api(l, action, "category_id" to category.id), l, ticket) { row ->
             val membership = row.optString("category_id")
-            // Providers may ignore category_id. Never accept missing/wrong membership or bulk fallback.
-            if (membership != category.id) {
+            val rawIds = row.optJSONArray("category_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                    ?.takeIf { it.isNotEmpty() }
+            // With a plural list, ids is that list; without one, the sole membership is the
+            // primary id itself. A blank primary with no list means UNKNOWN (""), which can
+            // never assert membership in a non-blank requested category.
+            val ids = rawIds ?: setOf(membership)
+            // Providers may ignore category_id, and a stream can be served from several
+            // categories at once: accept a row only when it explicitly asserts membership
+            // in the requested category (category.id inside category_ids, or the primary
+            // equals it) and the primary, when present, is among the declared memberships.
+            // Never accept other categories' rows, unknown/blank rows, or a bulk fallback.
+            val assertsMembership = category.id in ids && (membership.isBlank() || membership in ids)
+            if (!assertsMembership) {
                 synchronized(stateLock) { checkTicket(ticket); vault.write("fullcatalog-" + category.kind, "true") }
-            } else {
-                val ids = row.optJSONArray("category_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf(membership)
-                if (membership in ids && allowed(category.kind, ids, ticket)) rows += MediaEntry(
+            } else if (allowed(category.kind, ids, ticket)) rows += MediaEntry(
                     row.get(if (category.kind == "series") "series_id" else "stream_id").toString(), row.optString("name", "Untitled"),
-                    membership, category.kind, row.optString(if (category.kind == "series") "cover" else "stream_icon"),
+                    membership.ifBlank { category.id }, category.kind, row.optString(if (category.kind == "series") "cover" else "stream_icon"),
                     extension(row.optString("container_extension", "mp4")), plot = row.optString("plot"), categoryIds = ids,
                     releaseYear = (row.optString("year").ifBlank{row.optString("releaseDate")}).take(4).toIntOrNull(),
                     addedTimestamp = row.optString("added").toLongOrNull(),
                     viewCount = row.optString("views").toLongOrNull(),
                     rating = row.optString("rating").toDoubleOrNull(),
                     durationSeconds = parseDurationSeconds(row.optString("duration_secs").ifBlank{row.optString("duration")}))
-            }
         }
         return rows
     }
@@ -823,7 +970,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                 " Use Xtream in Change Source if your provider supports it." else ""
             return ProviderHttpFailure(status, detail + hint)
         }
-        private fun extension(value: String): String = value.takeIf { Regex("[A-Za-z0-9]{1,10}").matches(it) } ?: "mp4"
+        private fun extension(value: String): String = value.trim().lowercase().takeIf { Regex("[A-Za-z0-9]{1,10}").matches(it) } ?: "mp4"
         internal fun validatedUrl(url: String, allowHttp: Boolean): URI {
             val u = try { URI(url) } catch (_: Exception) { throw IllegalArgumentException("Invalid provider URL.") }
             require((u.scheme.equals("https", true) || allowHttp && u.scheme.equals("http", true)) &&

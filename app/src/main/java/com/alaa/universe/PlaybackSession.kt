@@ -17,6 +17,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import android.graphics.Color
 import android.graphics.Typeface
@@ -40,6 +41,7 @@ class PlaybackSession(
     private var view:PlayerView?=null
     var entry:MediaEntry?=null; private set
     var zap:((Int)->Unit)?=null
+    private var isVodRetry = false
     private val progressHandler=Handler(Looper.getMainLooper())
     private val trackPrefs=context.applicationContext.getSharedPreferences("playback-track-preferences-v1",Context.MODE_PRIVATE)
     private var lastAppliedTrackKey=""
@@ -74,10 +76,18 @@ class PlaybackSession(
         runCatching{progressChanged(current,p.currentPosition.coerceAtLeast(0),p.duration.takeIf{it>0}?:0L,ended)}
     }
     private fun scheduleCheckpoint(){progressHandler.removeCallbacks(progressTick);if(player?.isPlaying==true)progressHandler.postDelayed(progressTick,10_000L)}
+    /** Persisted scaling for live and VOD; default Fill (center-crop) so video covers edge-to-edge. */
+    fun savedResizeMode():Int = when(trackPrefs.getString("resize_mode","fill")){
+        "fit"->AspectRatioFrameLayout.RESIZE_MODE_FIT
+        "zoom"->AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        else->AspectRatioFrameLayout.RESIZE_MODE_FILL
+    }
     fun attach(target:PlayerView) {
-        if(view===target){if(target.player!==player)target.player=player;return}
+        target.resizeMode=savedResizeMode()
+        if(view===target){if(target.player!==player)target.player=player;target.resizeMode=savedResizeMode();return}
         view?.player=null;view=target
         target.player=player
+        target.resizeMode=savedResizeMode()
         target.controllerShowTimeoutMs=4000
         target.setShowSubtitleButton(true)
         target.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
@@ -85,12 +95,13 @@ class PlaybackSession(
     fun play(item:MediaEntry,resumePositionMs:Long=0L) {
         try {
             checkpoint()
+            isVodRetry = false
             progressHandler.removeCallbacks(progressTick)
             val url=repository.streamUrl(item)
             val p=player?:ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory {
                     PlaylistDataSource(DefaultHttpDataSource.Factory().setUserAgent(ProviderRepository.PROVIDER_USER_AGENT)
-                        .setConnectTimeoutMs(10000).setReadTimeoutMs(15000).setAllowCrossProtocolRedirects(false).createDataSource(), allowContent = { entry?.let { repository.isVisible(it) } == true }) { repository.login()?.allowHttp==true }
+                        .setConnectTimeoutMs(10000).setReadTimeoutMs(15000).setAllowCrossProtocolRedirects(true).createDataSource(), allowContent = { entry?.let { repository.isVisible(it) } == true }) { repository.login()?.allowHttp==true }
                 }))
                 .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build().also {
                     player=it
@@ -103,7 +114,23 @@ class PlaybackSession(
                             scheduleCheckpoint()
                         }
                         override fun onTracksChanged(tracks:Tracks) { applySavedTrackPreferences();applySubtitleStyle() }
-                        override fun onPlayerError(error:PlaybackException) {playbackStatus("Unable to play this stream. Check connection or choose another item.")}
+                        override fun onPlayerError(error:PlaybackException) {
+                            val current = entry
+                            val p = player
+                            if (current != null && p != null && (current.kind == "movie" || current.kind == "episode") && !isVodRetry) {
+                                isVodRetry = true
+                                val alt = repository.retryExtensionFor(current)
+                                repository.rememberVodExtension(current.kind, current.id, alt)
+                                val retryUrl = runCatching { repository.streamUrl(current) }.getOrNull()
+                                if (retryUrl != null) {
+                                    playbackStatus("Loading stream…")
+                                    p.setMediaItem(MediaItem.Builder().setUri(retryUrl).setMimeType(repository.mimeTypeFor(current)).setMediaMetadata(MediaMetadata.Builder().setTitle(current.name).build()).build())
+                                    p.prepare(); p.play()
+                                    return
+                                }
+                            }
+                            playbackStatus("Unable to play this stream. Check connection or choose another item.")
+                        }
                     })
                 }
             entry=item
@@ -114,7 +141,7 @@ class PlaybackSession(
             }
             lastAppliedTrackKey=""
             view?.player=p
-            p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).build()).build())
+            p.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(repository.mimeTypeFor(item)).setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).build()).build())
             p.prepare()
             applySubtitleStyle()
             if(resumePositionMs>0L)p.seekTo(resumePositionMs)
@@ -197,8 +224,12 @@ class PlaybackSession(
         PremiumDialogs.builder(context).setTitle("Playback options").setItems(items.map{it.first}.toTypedArray()){_,i->items.getOrNull(i)?.second?.invoke()}.show()
     }
     fun aspectRatioMenu(){
-        PremiumDialogs.builder(context).setTitle("Aspect ratio").setItems(arrayOf("Fit","Fill","Zoom")){_,n->
-            view?.resizeMode=when(n){1->androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL;2->androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;else->androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT}
+        val current=savedResizeMode()
+        val checked=when(current){AspectRatioFrameLayout.RESIZE_MODE_FIT->0;AspectRatioFrameLayout.RESIZE_MODE_ZOOM->2;else->1}
+        PremiumDialogs.builder(context).setTitle("نسبة العرض").setSingleChoiceItems(arrayOf("Fit — إظهار كامل","Fill — ملء الشاشة","Zoom — تكبير"),checked){dialog,n->
+            val mode=when(n){1->AspectRatioFrameLayout.RESIZE_MODE_FILL;2->AspectRatioFrameLayout.RESIZE_MODE_ZOOM;else->AspectRatioFrameLayout.RESIZE_MODE_FIT}
+            trackPrefs.edit().putString("resize_mode",when(n){1->"fill";2->"zoom";else->"fit"}).apply()
+            view?.resizeMode=mode;dialog.dismiss()
         }.show()
     }
     fun speedMenu(){

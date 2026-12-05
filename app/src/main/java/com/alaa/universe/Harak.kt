@@ -80,7 +80,7 @@ object Harak {
             if(hero!=null)screen.provider.openHomeEntry(hero) else screen.provider.loginDialog()
         }
         button(s,"مزيد من المعلومات",650,431,240,64,24f){if(hero!=null)screen.provider.openHomeEntry(hero) else screen.provider.loginDialog()}
-        val poster=ImageView(s.context).apply{background=box(0xff28231f.toInt(),18f);rotation=4f;scaleType=ImageView.ScaleType.CENTER_CROP;clipToOutline=true}
+        val poster=ImageView(s.context).apply{background=box(0xff28231f.toInt(),18f);rotation=4f;scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false}
         s.put(poster,1570,158,236,350);hero?.let{screen.provider.homeArtwork(it,poster)}
         val labels=listOf("البث المباشر","الأفلام","المسلسلات","المفضلة","المشاهدة الأخيرة","تحديث")
         val tileIcons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_subscriptions,R.drawable.ic_refresh,R.drawable.ic_refresh)
@@ -100,8 +100,8 @@ object Harak {
         entries.filter{it.kind=="movie"||it.kind=="series"}.take(6).forEachIndexed{i,e->
             val x=348+i*250
             button(s,"",x,808,208,360){screen.provider.openHomeEntry(e)}.contentDescription=e.name
-            val image=ImageView(s.context).apply{scaleType=ImageView.ScaleType.CENTER_CROP;clipToOutline=true;background=box()}
-            s.put(image,x,808,208,292);screen.provider.homeArtwork(e,image)
+            val image=ImageView(s.context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false;background=box()}
+            s.put(image,x+7,808,194,292);screen.provider.homeArtwork(e,image)
             label(s,"HD",x+12,822,50,30,16f,false,GOLD).background=box()
         }
         nav.forEach{it.nextFocusRightId=play.id}
