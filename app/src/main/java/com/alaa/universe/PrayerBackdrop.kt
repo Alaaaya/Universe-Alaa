@@ -3,27 +3,60 @@ import android.content.Context
 import android.graphics.*
 import android.view.View
 class PrayerBackdrop(c:Context):View(c) {
- private val bitmap=BitmapFactory.decodeResource(resources,R.drawable.prayer_scenery)
+ private val photoPaint=Paint(Paint.FILTER_BITMAP_FLAG)
  override fun onDraw(canvas:Canvas){
-  val photoPaint=Paint(Paint.ANTI_ALIAS_FLAG)
-  val saturation=ColorMatrix().apply{setSaturation(1.3f)}
-  val contrast=ColorMatrix(floatArrayOf(1.12f,0f,0f,0f,-13f,0f,1.12f,0f,0f,-13f,0f,0f,1.12f,0f,-13f,0f,0f,0f,1f,0f))
-  saturation.postConcat(contrast);photoPaint.colorFilter=ColorMatrixColorFilter(saturation)
-  canvas.drawBitmap(bitmap,null,Rect(0,0,width,height),photoPaint)
-  val p=Paint(Paint.ANTI_ALIAS_FLAG)
-  p.shader=LinearGradient(0f,0f,0f,height.toFloat(),intArrayOf(0x5500081a,0x00000000,0x88000616.toInt()),null,Shader.TileMode.CLAMP)
-  canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),p)
-  // The wallpaper itself contains colored patio lights. Mask the entire floor,
-  // not just UI reflection layers, so nothing below the tiles resembles a mirror.
-  p.shader=LinearGradient(0f,height*.72f,0f,height*.795f,intArrayOf(0x00000000,Color.BLACK),null,Shader.TileMode.CLAMP)
-  canvas.drawRect(0f,height*.72f,width.toFloat(),height.toFloat(),p)
+  val b=cached
+  if(b!=null && !b.isRecycled) canvas.drawBitmap(b,null,Rect(0,0,width,height),photoPaint)
+  else bakeOffMainThread()
+ }
+ private fun bakeOffMainThread(){
+  if(!baking.compareAndSet(false,true)) return
+  val res=resources
+  Thread{
+   try{ baked(res) } finally { baking.set(false); post{ invalidate() } }
+  }.start()
+ }
+ companion object {
+  @Volatile private var cached:Bitmap?=null
+  private val baking=java.util.concurrent.atomic.AtomicBoolean(false)
+  private fun baked(resources:android.content.res.Resources):Bitmap? {
+   cached?.let{ if(!it.isRecycled) return it }
+   synchronized(this){
+    cached?.let{ if(!it.isRecycled) return it }
+    val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+    BitmapFactory.decodeResource(resources,R.drawable.prayer_scenery,opts)
+    if(opts.outWidth<=0||opts.outHeight<=0) return null
+    var sample=1
+    while(opts.outWidth/(sample*2)>=960||opts.outHeight/(sample*2)>=540) sample*=2
+    val dOpts=BitmapFactory.Options().apply{inPreferredConfig=Bitmap.Config.RGB_565;inSampleSize=sample}
+    var bitmap=BitmapFactory.decodeResource(resources,R.drawable.prayer_scenery,dOpts)?:return null
+    val scaled=if(bitmap.width!=960||bitmap.height!=540) Bitmap.createScaledBitmap(bitmap,960,540,true) else bitmap
+    if(scaled!==bitmap) bitmap.recycle()
+    val out:Bitmap
+    try { out=Bitmap.createBitmap(960,540,Bitmap.Config.RGB_565) } catch(e:OutOfMemoryError){ scaled.recycle(); return null }
+    val cv=Canvas(out)
+    val saturation=ColorMatrix().apply{setSaturation(1.3f)}
+    val contrast=ColorMatrix(floatArrayOf(1.12f,0f,0f,0f,-13f,0f,1.12f,0f,0f,-13f,0f,0f,1.12f,0f,-13f,0f,0f,0f,1f,0f))
+    saturation.postConcat(contrast)
+    val fp=Paint(Paint.FILTER_BITMAP_FLAG); fp.colorFilter=ColorMatrixColorFilter(saturation)
+    cv.drawBitmap(scaled,0f,0f,fp)
+    val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    p.shader=LinearGradient(0f,0f,0f,540f,intArrayOf(0x5500081a,0x00000000,0x88000616.toInt()),null,Shader.TileMode.CLAMP)
+    cv.drawRect(0f,0f,960f,540f,p)
+    p.shader=LinearGradient(0f,540f*.72f,0f,540f*.795f,intArrayOf(0x00000000,Color.BLACK),null,Shader.TileMode.CLAMP)
+    cv.drawRect(0f,540f*.72f,960f,540f,p)
+    scaled.recycle()
+    cached=out
+    return out
+   }
+  }
  }
 }
 class MosqueArt(c:Context):View(c){
  override fun onDraw(c:Canvas){
   c.save();c.scale(width/220f,height/140f)
   val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xffe8c88a.toInt()}
-  p.setShadowLayer(9f,0f,0f,0xffffc75b.toInt())
+  // glow baked via gradient, no setShadowLayer
   p.shader=LinearGradient(0f,20f,0f,140f,intArrayOf(0xffffe8a9.toInt(),0xffb98c44.toInt(),0xffffd997.toInt()),null,Shader.TileMode.CLAMP)
   c.drawRect(51f,78f,171f,130f,p);c.drawArc(61f,35f,161f,115f,180f,180f,true,p)
   c.drawRect(106f,22f,111f,51f,p)
@@ -43,7 +76,7 @@ class MosqueArt(c:Context):View(c){
 class PrayerSymbol(c:Context,val index:Int):View(c){
  override fun onDraw(c:Canvas){
   c.save();c.scale(width/64f,height/40f)
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xffffe6a5.toInt();style=Paint.Style.STROKE;strokeWidth=2.4f;setShadowLayer(6f,0f,0f,0xffffbc42.toInt())}
+  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xffffe6a5.toInt();style=Paint.Style.STROKE;strokeWidth=2.4f}
   if(index==4){c.drawArc(20f,3f,45f,31f,45f,285f,false,p);c.drawArc(26f,0f,47f,25f,70f,170f,false,p)}
   else{
    c.drawCircle(30f,20f,9f,p)
@@ -55,19 +88,44 @@ class PrayerSymbol(c:Context,val index:Int):View(c){
 }
 class NeonRim(c:Context,val tint:Int):View(c){
  var active=false
+ private var cache:Bitmap?=null; private var cw=-1; private var ch=-1; private var ct=0
  override fun onDraw(c:Canvas){if(!active)return
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
-  for(i in 12 downTo 1){p.color=(tint and 0xffffff) or ((18-i)*3 shl 24);p.strokeWidth=i*2f;c.drawRoundRect(17f,17f,width-17f,height-17f,27f,27f,p)}
-  p.color=tint;p.strokeWidth=3f;c.drawRoundRect(17f,17f,width-17f,height-17f,27f,27f,p)
+  val need = cache==null || cache!!.isRecycled || cw!=width || ch!=height || ct!=tint
+  if(need){
+   try{
+    cache?.recycle()
+    val b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+    val cc=Canvas(b)
+    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
+    for(i in 12 downTo 1){p.color=(tint and 0xffffff) or ((18-i)*3 shl 24);p.strokeWidth=i*2f;cc.drawRoundRect(17f,17f,width-17f,height-17f,27f,27f,p)}
+    p.color=tint;p.strokeWidth=3f;cc.drawRoundRect(17f,17f,width-17f,height-17f,27f,27f,p)
+    cache=b;cw=width;ch=height;ct=tint
+   }catch(e:Exception){}
+  }
+  val b=cache
+  if(b!=null && !b.isRecycled) c.drawBitmap(b,0f,0f,null)
  }
+ override fun onDetachedFromWindow(){ cache?.recycle(); cache=null; super.onDetachedFromWindow() }
 }
 
 class GlassContour(c:Context,val tint:Int,val radius:Float=32f):View(c){
+ private var cache:Bitmap?=null; private var cw=-1; private var ch=-1; private var ct=0
  override fun onDraw(c:Canvas){
-  val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
-  for(i in 12 downTo 1){p.color=(tint and 0xffffff) or ((16-i)*4 shl 24);p.strokeWidth=i*1.7f
-   c.drawRoundRect(15f,15f,width-15f,height-15f,radius,radius,p)}
-  p.color=tint;p.strokeWidth=2f;c.drawRoundRect(15f,15f,width-15f,height-15f,radius,radius,p)
-  p.color=0xaae5faff.toInt();p.strokeWidth=1f;c.drawRoundRect(17f,17f,width-17f,height-17f,radius-2,radius-2,p)
+  val need = cache==null || cache!!.isRecycled || cw!=width || ch!=height || ct!=tint
+  if(need){
+   try{
+    cache?.recycle()
+    val b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+    val cc=Canvas(b)
+    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.STROKE}
+    for(i in 12 downTo 1){p.color=(tint and 0xffffff) or ((16-i)*4 shl 24);p.strokeWidth=i*1.7f; cc.drawRoundRect(15f,15f,width-15f,height-15f,radius,radius,p)}
+    p.color=tint;p.strokeWidth=2f;cc.drawRoundRect(15f,15f,width-15f,height-15f,radius,radius,p)
+    p.color=0xaae5faff.toInt();p.strokeWidth=1f;cc.drawRoundRect(17f,17f,width-17f,height-17f,radius-2,radius-2,p)
+    cache=b;cw=width;ch=height;ct=tint
+   }catch(e:Exception){ if(cache!=null) c.drawBitmap(cache!!,0f,0f,null) else null }
+  }
+  val b=cache
+  if(b!=null && !b.isRecycled) c.drawBitmap(b,0f,0f,null)
  }
+ override fun onDetachedFromWindow(){ cache?.recycle(); cache=null; super.onDetachedFromWindow() }
 }

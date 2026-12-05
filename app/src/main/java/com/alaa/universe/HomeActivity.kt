@@ -43,6 +43,5 @@ class HomeActivity : Activity() {
         if (now - lastBack < 2000) { finish(); return }
         lastBack = now
         PremiumDialogs.toast(this, "اضغط رجوع مرة تانية للخروج")
-        screen.provider.start()
     }
 }

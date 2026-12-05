@@ -20,8 +20,10 @@ class Stage(context: Context): ViewGroup(context) {
     private val slots = mutableMapOf<View,Slot>()
     // Background art is static for a screen. Rasterize once per Stage rather than rebuilding
     // gradients and dozens of paths whenever a child (for example a focus ring) invalidates.
-    private var cachedBackground:Bitmap?=null
-    private var cachedBackgroundKey:String?=null
+    companion object {
+        @Volatile private var cacheKey:String?=null
+        @Volatile private var cacheBitmap:Bitmap?=null
+    }
     private val backgroundPaint=Paint(Paint.FILTER_BITMAP_FLAG)
     internal var backgroundRenderCount=0
         private set
@@ -31,27 +33,6 @@ class Stage(context: Context): ViewGroup(context) {
     }
     fun place(v:View,x:Int,y:Int,w:Int,h:Int,font:Float?=null) {
         slots[v]=Slot(x,y,w,h,font);requestLayout()
-    }
-    /** Convert the original Atlas scene coordinates to physical left-first layout. */
-    internal fun mirrorAtlasScene() {
-        val hasBack=findViewWithTag<View>("universe-back")!=null
-        slots.keys.toList().forEach { view ->
-            val slot=slots.getValue(view)
-            val left=1920-slot.x-slot.w
-            val x=if(view.tag=="universe-back")slot.x else if(view.tag=="atlas-heading"&&hasBack)130 else left
-            val width=if(view.tag=="atlas-heading"&&x==130)slot.w-(x-left) else slot.w
-            if(view is TextView){
-                val g=view.gravity
-                val horizontal=g and Gravity.HORIZONTAL_GRAVITY_MASK
-                if(horizontal==Gravity.RIGHT||horizontal==Gravity.LEFT)
-                    view.gravity=(g and Gravity.HORIZONTAL_GRAVITY_MASK.inv()) or if(horizontal==Gravity.RIGHT)Gravity.LEFT else Gravity.RIGHT
-            }
-            val oldLeft=view.nextFocusLeftId
-            view.nextFocusLeftId=view.nextFocusRightId
-            view.nextFocusRightId=oldLeft
-            slots[view]=slot.copy(x=x,w=width)
-        }
-        requestLayout()
     }
     override fun onMeasure(w:Int,h:Int) {
         val width=MeasureSpec.getSize(w); val height=MeasureSpec.getSize(h)
@@ -103,10 +84,10 @@ class Stage(context: Context): ViewGroup(context) {
         if(theme=="harak"){c.drawColor(Harak.INK);return}
         if(theme=="red"){c.drawColor(Color.BLACK);return}
         val key="$theme:$waves"
-        var bitmap=cachedBackground
-        if(bitmap==null || cachedBackgroundKey!=key || bitmap.isRecycled){
+        var bitmap=cacheBitmap
+        if(bitmap==null || cacheKey!=key || bitmap.isRecycled){
             bitmap=renderBackground(theme,waves)
-            cachedBackground=bitmap;cachedBackgroundKey=key;backgroundRenderCount++
+            cacheBitmap=bitmap;cacheKey=key;backgroundRenderCount++
         }
         val scale=minOf(width/1920f,height/1080f)
         val dw=1920*scale;val dh=1080*scale
@@ -115,7 +96,7 @@ class Stage(context: Context): ViewGroup(context) {
     }
     private fun sceneBase(theme:String)=when(theme){"graphite"->0xff0d1620.toInt();"aurora"->0xff121024.toInt();"gold"->0xff100f0a.toInt();"royal"->0xff061d55.toInt();else->0xff020b18.toInt()}
     private fun renderBackground(theme:String,waves:Boolean):Bitmap {
-        val bitmap=Bitmap.createBitmap(960,540,Bitmap.Config.ARGB_8888)
+        val bitmap=Bitmap.createBitmap(960,540,Bitmap.Config.RGB_565)
         val canvas=Canvas(bitmap)
         canvas.scale(960f/1920f,540f/1080f)
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
