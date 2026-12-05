@@ -234,6 +234,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var episodeOffset=0
     private var full=false
     private var fullscreenControls:FullscreenControls?=null
+    private var fullscreenFavoriteItem:MediaEntry?=null
     private var statusView:TextView?=null
     private fun statusCopy(message:String)=when(message){
         "Loading stream…", "Buffering…"->local("Loading stream…","جارٍ تحميل البث…")
@@ -310,7 +311,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 if(at>=0 && next!=null){
                     recents.add(identity(next));saveState()
                     playChecked(next)
-                    if(full)fullscreen() else renderEpisodes()
+                    if(full){if(!refreshFullscreen())fullscreen()} else renderEpisodes()
                 }
             }
         } else progressStore().save(item,position,duration)
@@ -1393,7 +1394,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         selected=list[next]
         selected?.let{playChecked(it);recents.add(identity(it));saveState()}
         if(full){
-            fullscreen()
+            if(!refreshFullscreen())fullscreen()
             if(keepControlsHidden){fullscreenControls?.conceal();selected?.let{PremiumDialogs.toast(context,it.name)}}
         } else browse("live")
     }
@@ -1521,35 +1522,66 @@ class ProviderUi(private val screen:UniverseScreen) {
         text(if(atlas)"${all.size} حلقة   ·   ↑ ↓ المزيد من الحلقات" else "${all.size} episodes   ·   ↑ ↓ More episodes",620,985,1200,60,25f)
         focus(if(nextSeasonFocus!=null)rows.getOrNull(nextSeasonFocus!!) else if(atlas&&nextEpisodeFocus==null)rows.firstOrNull()?:eps.firstOrNull() else eps.getOrNull((nextEpisodeFocus?:0).coerceAtMost(eps.lastIndex.coerceAtLeast(0)))?:rows.firstOrNull());nextSeasonFocus=null;nextEpisodeFocus=null
     }
+    private fun fullscreenSubtitle(item:MediaEntry):String{
+        val parent=selected?.takeIf{it.kind=="series" && item.kind=="episode"}
+        val categoryName=snapshot?.categories?.firstOrNull{it.kind==item.kind && it.id==item.categoryId}?.name.orEmpty()
+        val episodeIndex=if(item.kind=="episode") episodeList.asSequence().filter{it.season==item.season}.indexOfFirst{it.id==item.id} else -1
+        return when(item.kind){
+            "live"->categoryName.ifBlank{if(atlas)"بث مباشر" else "Live TV"}
+            "episode"->listOfNotNull(parent?.name, "S${item.season}"+if(episodeIndex>=0)"E${episodeIndex+1}" else "", if(atlas)"حلقة" else "Episode").joinToString(" · ")
+            else->categoryName.ifBlank{if(atlas)"فيلم" else "Movie"}
+        }
+    }
+    /** Fast channel/episode switch: keep PlayerView surface and controls alive; false if a rebuild is needed. */
+    private fun refreshFullscreen():Boolean{
+        val controls=fullscreenControls?:return false
+        val item=playback.entry?:return false
+        if(controls.item.kind!=item.kind)return false
+        val favoriteItem=selected?.takeIf{it.kind=="series" && item.kind=="episode"}?:item
+        fullscreenFavoriteItem=favoriteItem
+        controls.artwork={image->
+            playback.entry?.let{current->
+                if(atlas && current.kind=="live") bindAtlasChannelLogo(current,image,0xff614c27.toInt(),112) else {
+                    val art=current.icon.ifBlank{selected?.takeIf{it.kind=="series"}?.icon.orEmpty()}
+                    val uri=runCatching{ProviderRepository.validatedUrl(art,imageHttpAllowed)}.getOrNull()
+                    if(uri!=null && (testMode || repository.isVisible(current))){
+                        pictures.add(image)
+                        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString())
+                            .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false)
+                            .override(96,96).timeout(15000).into(image)
+                    }
+                }
+            }
+        }
+        controls.showChannel(item,fullscreenSubtitle(item),identity(favoriteItem) in favorites)
+        return true
+    }
     private fun fullscreen(){
         val item=playback.entry?:return
         if(playback.player==null)return
         full=true;reset()
         val target=PlayerView(context).apply{useController=false;isFocusable=false}
         stage!!.put(target,0,0,1920,1080);playback.attach(target)
-        val parent=selected?.takeIf{it.kind=="series" && item.kind=="episode"}
-        val categoryName=snapshot?.categories?.firstOrNull{it.kind==item.kind && it.id==item.categoryId}?.name.orEmpty()
-        val episodeIndex=if(item.kind=="episode") episodeList.asSequence().filter{it.season==item.season}.indexOfFirst{it.id==item.id} else -1
-        val subtitle=when(item.kind){
-            "live"->categoryName.ifBlank{if(atlas)"بث مباشر" else "Live TV"}
-            "episode"->listOfNotNull(parent?.name, "S${item.season}"+if(episodeIndex>=0)"E${episodeIndex+1}" else "", if(atlas)"حلقة" else "Episode").joinToString(" · ")
-            else->categoryName.ifBlank{if(atlas)"فيلم" else "Movie"}
-        }
-        val favoriteItem=parent?:item
+        val subtitle=fullscreenSubtitle(item)
+        val favoriteItem=selected?.takeIf{it.kind=="series" && item.kind=="episode"}?:item
+        fullscreenFavoriteItem=favoriteItem
         val controls=FullscreenControls(context,playback,item,accent,subtitle,identity(favoriteItem) in favorites,
             leave={screen.back()},previous={skipFullscreen(-1)},next={skipFullscreen(1)},
             toggleFavorite={
-                if(!favorites.add(identity(favoriteItem)))favorites.remove(identity(favoriteItem))
-                saveState();identity(favoriteItem) in favorites
+                val target=fullscreenFavoriteItem?:favoriteItem
+                if(!favorites.add(identity(target)))favorites.remove(identity(target))
+                saveState();identity(target) in favorites
             },artwork={image->
-                if(atlas && item.kind=="live") bindAtlasChannelLogo(item,image,0xff614c27.toInt(),112) else {
-                    val art=item.icon.ifBlank{parent?.icon.orEmpty()}
-                    val uri=runCatching{ProviderRepository.validatedUrl(art,imageHttpAllowed)}.getOrNull()
-                    if(uri!=null && (testMode || repository.isVisible(item))){
-                        pictures.add(image)
-                        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString())
-                            .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false)
-                            .override(96,96).timeout(15000).into(image)
+                playback.entry?.let{current->
+                    if(atlas && current.kind=="live") bindAtlasChannelLogo(current,image,0xff614c27.toInt(),112) else {
+                        val art=current.icon.ifBlank{selected?.takeIf{it.kind=="series"}?.icon.orEmpty()}
+                        val uri=runCatching{ProviderRepository.validatedUrl(art,imageHttpAllowed)}.getOrNull()
+                        if(uri!=null && (testMode || repository.isVisible(current))){
+                            pictures.add(image)
+                            com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString())
+                                .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false)
+                                .override(96,96).timeout(15000).into(image)
+                        }
                     }
                 }
             })
@@ -1584,7 +1616,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(atlas)fullscreenControls?.setAtlasDrawerOpen(true) else fullscreenControls?.conceal()
         val overlay=ChannelOverlay(context,channels,playback.entry?.id.orEmpty(),accent,{entry->
             closeChannelList();selected=entry;playChecked(entry);recents.add(identity(entry));saveState()
-            fullscreen();fullscreenControls?.conceal()
+            if(!refreshFullscreen())fullscreen();fullscreenControls?.conceal()
         },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null,
             roomy=atlas&&DrawerAppearance.roomy(context),cineTheme=if(cine)screen.theme else null)
         channelOverlay=overlay
@@ -1603,7 +1635,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(item.kind=="episode"){
             val at=episodeList.indexOfFirst{it.id==item.id}
             val next=episodeList.getOrNull(at+delta)
-            if(next!=null){playChecked(next);recents.add(identity(next));saveState();fullscreen()}
+            if(next!=null){playChecked(next);recents.add(identity(next));saveState();if(!refreshFullscreen())fullscreen()}
         }else{
             if(delta<0)playback.player?.seekTo(0) else playback.player?.let{if(it.duration>0)it.seekTo(it.duration)}
         }

@@ -49,6 +49,7 @@ class PlaybackSession(
     }}
     private fun checkpoint(ended:Boolean=false){
         val current=entry?:return
+        if(current.kind=="live")return
         val p=player?:return
         runCatching{progressChanged(current,p.currentPosition.coerceAtLeast(0),p.duration.takeIf{it>0}?:0L,ended)}
     }
@@ -69,7 +70,7 @@ class PlaybackSession(
             val p=player?:ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(DataSource.Factory {
                     PlaylistDataSource(DefaultHttpDataSource.Factory().setUserAgent(ProviderRepository.PROVIDER_USER_AGENT)
-                        .setConnectTimeoutMs(15000).setReadTimeoutMs(20000).setAllowCrossProtocolRedirects(false).createDataSource(), allowContent = { entry?.let { repository.isVisible(it) } == true }) { repository.login()?.allowHttp==true }
+                        .setConnectTimeoutMs(10000).setReadTimeoutMs(15000).setAllowCrossProtocolRedirects(false).createDataSource(), allowContent = { entry?.let { repository.isVisible(it) } == true }) { repository.login()?.allowHttp==true }
                 }))
                 .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build().also {
                     player=it
@@ -87,9 +88,11 @@ class PlaybackSession(
                 }
             entry=item
             playbackStatus("Loading stream…")
+            if(item.kind!="live") {
+                p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+            }
             lastAppliedTrackKey=""
-            p.trackSelectionParameters=p.trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
             view?.player=p
             p.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(item.name).build()).build())
             p.prepare()

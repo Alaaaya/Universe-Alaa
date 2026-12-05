@@ -177,6 +177,74 @@ class FullscreenControlsTest {
   }
   a.finish()
  }
+ @Test fun zapReusesControlsAndPlayerSurface() {
+  val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
+  val a=controller.get();a.screen.theme="royal";val p=a.screen.provider;p.testMode=true
+  controller.start().resume().visible()
+  val repo=ProviderRepository(CredentialVault(a,{javax.crypto.spec.SecretKeySpec(ByteArray(16){7},"AES")},"zap-reuse-fixture")){url->
+   when {
+    url.contains("categories")->"""[{"category_id":"7","category_name":"News"}]"""
+    url.contains("action=")-> if(url.contains("get_live_streams"))
+     """[{"stream_id":1,"category_id":"7","name":"One"},{"stream_id":2,"category_id":"7","name":"Two"},{"stream_id":3,"category_id":"7","name":"Three"}]""" else "[]"
+    else->"""{"user_info":{"auth":1,"status":"Active"}}"""
+   }
+  }
+  val snapshot=repo.connect(ProviderLogin("Zap","https://provider.invalid","u","p"))
+  field(p,"manualRepository",repo);field(p,"snapshot",snapshot)
+  field(p,"currentList",snapshot.entries)
+  val exo=ExoPlayer.Builder(a).build();field(p.playback,"player",exo)
+  field(p.playback,"entry",snapshot.entries[0])
+  ProviderUi::class.java.getDeclaredMethod("fullscreen").apply{isAccessible=true}.invoke(p)
+  layout(a.screen);shadowOf(Looper.getMainLooper()).idle()
+  val controlsField=p.javaClass.getDeclaredField("fullscreenControls").apply{isAccessible=true}
+  fun controls()=controlsField.get(p) as FullscreenControls
+  fun playerViews()=all(a.screen).filterIsInstance<androidx.media3.ui.PlayerView>()
+  val firstControls=controls();val firstPlayer=playerViews().single()
+  val zap=p.javaClass.getDeclaredMethod("zap",Int::class.javaPrimitiveType,Boolean::class.javaPrimitiveType).apply{isAccessible=true}
+  zap.invoke(p,1,false)
+  assertEquals("2",p.playback.entry?.id)
+  assertSame("Zap must not rebuild the controls",firstControls,controls())
+  assertSame("Zap must not recreate the PlayerView surface",firstPlayer,playerViews().single())
+  assertEquals("Two",controls().stage.findViewWithTag<TextView>("player-name")?.text.toString())
+  zap.invoke(p,1,true)
+  assertEquals("3",p.playback.entry?.id)
+  assertSame(firstControls,controls())
+  assertEquals(View.INVISIBLE,controls().visibility)
+  assertEquals("Three",controls().stage.findViewWithTag<TextView>("player-name")?.text.toString())
+  controller.pause().stop().destroy();repo.clear()
+ }
+ @Test fun zapFastPathBeatsFullRebuild() {
+  val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
+  val a=controller.get();a.screen.theme="royal";val p=a.screen.provider;p.testMode=true
+  controller.start().resume().visible()
+  val repo=ProviderRepository(CredentialVault(a,{javax.crypto.spec.SecretKeySpec(ByteArray(16){9},"AES")},"zap-perf-fixture")){url->
+   when {
+    url.contains("categories")->"""[{"category_id":"7","category_name":"News"}]"""
+    url.contains("action=")-> if(url.contains("get_live_streams"))
+     """[{"stream_id":1,"category_id":"7","name":"One"},{"stream_id":2,"category_id":"7","name":"Two"},{"stream_id":3,"category_id":"7","name":"Three"}]""" else "[]"
+    else->"""{"user_info":{"auth":1,"status":"Active"}}"""
+   }
+  }
+  val snapshot=repo.connect(ProviderLogin("Perf","https://provider.invalid","u","p"))
+  field(p,"manualRepository",repo);field(p,"snapshot",snapshot)
+  field(p,"currentList",snapshot.entries)
+  val exo=ExoPlayer.Builder(a).build();field(p.playback,"player",exo)
+  field(p.playback,"entry",snapshot.entries[0])
+  val fullscreenMethod=ProviderUi::class.java.getDeclaredMethod("fullscreen").apply{isAccessible=true}
+  fullscreenMethod.invoke(p);layout(a.screen);shadowOf(Looper.getMainLooper()).idle()
+  val controlsField=p.javaClass.getDeclaredField("fullscreenControls").apply{isAccessible=true}
+  fun controls()=controlsField.get(p) as FullscreenControls
+  fun medianOf(runs:Int,block:()->Unit):Long{
+   val samples=LongArray(runs)
+   repeat(runs){val t0=System.nanoTime();block();samples[it]=System.nanoTime()-t0;shadowOf(Looper.getMainLooper()).idle()}
+   return samples.sorted()[runs/2]/1_000_000
+  }
+  val rebuildMs=medianOf(5){field(p.playback,"entry",snapshot.entries[1]);fullscreenMethod.invoke(p);layout(a.screen)}
+  val fastMs=medianOf(5){controls().showChannel(snapshot.entries[2],"News",false)}
+  println("ZAP-PERF rebuild= " + rebuildMs + "ms fast= " + fastMs + "ms (median of 5, Robolectric/JVM)")
+  assertTrue("Fast channel switch must be cheaper than a full fullscreen rebuild, was rebuild=" + rebuildMs + "ms fast=" + fastMs + "ms",fastMs<rebuildMs)
+  controller.pause().stop().destroy();repo.clear()
+ }
  @Test fun timesAreSafe(){
   assertEquals("00:00",FullscreenControls.clock(-1))
   assertEquals("09:49",FullscreenControls.clock(589000))

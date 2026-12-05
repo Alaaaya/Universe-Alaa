@@ -12,10 +12,10 @@ import androidx.media3.common.Player
 
 /** Native TV controls on a transparent design surface. Video remains the only backdrop. */
 class FullscreenControls(
-    context:Context, val session:PlaybackSession, val item:MediaEntry, val accent:Int,
+    context:Context, val session:PlaybackSession, var item:MediaEntry, val accent:Int,
     subtitle:String, favorite:Boolean, private val leave:()->Unit,
-    private val previous:()->Unit, private val next:()->Unit, private val toggleFavorite:()->Boolean,
-    artwork:(ImageView)->Unit
+    private val previous:()->Unit, private val next:()->Unit, var toggleFavorite:()->Boolean,
+    var artwork:(ImageView)->Unit
 ):FrameLayout(context) {
     val stage=Stage(context).apply{transparent=true}
     private val main=Handler(Looper.getMainLooper())
@@ -41,6 +41,7 @@ class FullscreenControls(
     private lateinit var remaining:TextView
     private lateinit var percent:TextView
     private lateinit var progress:Progress
+    private var headerArtwork:ImageView?=null
     private var isFavorite=favorite
     private var atlasTransportPanel:View?=null
     private var atlasTransport=listOf<Control>()
@@ -50,11 +51,11 @@ class FullscreenControls(
         stage.put(View(context).apply{background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xaa000000.toInt(),0x00000000,0x00000000,0xee000000.toInt()))},0,0,1920,1080)
         val back=control(copy("رجوع","Back"),"back",24,24,74){leave()}
         stage.put(View(context).apply{background=rounded(0xad121820.toInt(),22f)},130,28,1120,108)
-        stage.put(TextView(context).apply{text=item.name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase();gravity=Gravity.CENTER;setTextColor(Color.WHITE);background=rounded(0x66323b45,14f)},146,42,78,78,28f)
+        stage.put(TextView(context).apply{text=item.name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase();gravity=Gravity.CENTER;setTextColor(Color.WHITE);background=rounded(0x66323b45,14f);tag="player-initials"},146,42,78,78,28f)
         val image=ImageView(context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=true;background=rounded(Color.TRANSPARENT,12f)}
-        stage.put(image,146,42,78,78);artwork(image)
-        label(item.name,244,43,978,43,33f).setTypeface(null,Typeface.BOLD)
-        label(subtitle,244,91,978,28,23f).setTextColor(0xffc4cbd3.toInt())
+        stage.put(image,146,42,78,78);headerArtwork=image;artwork(image)
+        label(item.name,244,43,978,43,33f).apply{setTypeface(null,Typeface.BOLD);tag="player-name"}
+        label(subtitle,244,91,978,28,23f).apply{setTextColor(0xffc4cbd3.toInt());tag="player-subtitle"}
         label(if(live)copy("مباشر","LIVE") else if(item.kind=="episode")copy("حلقة","EPISODE") else copy("فيلم","MOVIE"),1725,44,135,42,22f).apply{gravity=Gravity.CENTER;background=rounded(accent,22f);setTypeface(null,Typeface.BOLD)}
         elapsed=label(if(live)copy("على الهواء","ON AIR") else copy("الوقت المنقضي","Elapsed"),90,888,155,28,21f).apply{setTextColor(0xffbcc3cb.toInt())}
         val time=label(if(live)copy("● مباشر","● LIVE") else "00:00",90,921,170,40,30f)
@@ -131,8 +132,8 @@ class FullscreenControls(
         Atlas.block(stage,63,865,116,116,0xffeeede9.toInt(),22f)
         stage.place(image,71,873,100,100)
         image.tag="atlas-player-logo";image.bringToFront()
-        Atlas.label(stage,item.name,209,866,261,59,38f,color=0xfffbf6ed.toInt(),bold=true,right=false)
-        Atlas.label(stage,subtitle,209,926,261,42,27f,color=0xffc1baaf.toInt(),right=false)
+        Atlas.label(stage,item.name,209,866,261,59,38f,color=0xfffbf6ed.toInt(),bold=true,right=false).apply{tag="atlas-player-name"}
+        Atlas.label(stage,subtitle,209,926,261,42,27f,color=0xffc1baaf.toInt(),right=false).apply{tag="atlas-player-subtitle"}
         fun rule(x:Int,y:Int=873,h:Int=104){Atlas.block(stage,x,y,2,h,0xff816744.toInt(),1f)}
         rule(490)
         Atlas.chip(stage,"●  مباشر",530,899,145,50,color=Color.WHITE,bg=0xffaa2228.toInt())
@@ -196,8 +197,8 @@ class FullscreenControls(
             Harak.label(stage,item.name.take(2),94,820,150,150,40f,true,Harak.INK).apply{gravity=Gravity.CENTER;background=rounded(Color.WHITE,30f)}
             val art=original.filterIsInstance<ImageView>().firstOrNull()
             if(art!=null){art.visibility=View.VISIBLE;stage.place(art,94,820,150,150);art.bringToFront()}
-            Harak.label(stage,item.name,280,826,810,70,40f,true)
-            Harak.label(stage,subtitle,280,901,810,44,25f,false,Harak.MUTED)
+            Harak.label(stage,item.name,280,826,810,70,40f,true).apply{tag="harak-player-name"}
+            Harak.label(stage,subtitle,280,901,810,44,25f,false,Harak.MUTED).apply{tag="harak-player-subtitle"}
             Harak.label(stage,java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date()),1160,829,230,50,38f,true,Harak.GOLD)
             Harak.label(stage,"مباشر",1160,891,130,38,22f).apply{gravity=Gravity.CENTER;background=rounded(0xffb51e2e.toInt(),14f)}
             val channels=pause
@@ -295,7 +296,27 @@ class FullscreenControls(
         return hidden
     }
     fun initialFocus(){show();if(!PhoneInput.enabled(context))leadingControl().requestFocus()}
+    /** Fast in-place channel switch: retitles the existing header and rebinds artwork.
+     *  Caller must check item.kind matches (zap is live->live, skip is episode->episode). */
+    fun showChannel(newItem:MediaEntry,newSubtitle:String,favorite:Boolean){
+        item=newItem
+        isFavorite=favorite;heart.selectedIcon=favorite
+        val name=newItem.name
+        val initials=name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase()
+        stage.findViewWithTag<TextView>("player-name")?.let{it.text=name}
+        stage.findViewWithTag<TextView>("player-subtitle")?.let{it.text=newSubtitle}
+        stage.findViewWithTag<TextView>("player-initials")?.let{it.text=initials}
+        stage.findViewWithTag<TextView>("atlas-player-name")?.let{it.text=name}
+        stage.findViewWithTag<TextView>("atlas-player-subtitle")?.let{it.text=newSubtitle}
+        stage.findViewWithTag<TextView>("harak-player-name")?.let{it.text=name}
+        stage.findViewWithTag<TextView>("harak-player-subtitle")?.let{it.text=newSubtitle}
+        stage.findViewWithTag<TextView>("cine-player-title")?.let{it.text=name}
+        stage.findViewWithTag<TextView>("cine-player-subtitle")?.let{it.text=newSubtitle}
+        headerArtwork?.let{artwork(it)}
+        update()
+    }
     fun update(){
+        if(visibility!=View.VISIBLE)return
         val p=session.player
         val duration=p?.duration?.takeIf{it>0 && it!=C.TIME_UNSET}?:0L
         val position=(p?.currentPosition?:0L).coerceAtLeast(0)

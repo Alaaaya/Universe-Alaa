@@ -162,8 +162,8 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
     }
     private fun selectRow(index:Int){
         at=index
-        if(at<windowStart)windowStart=at
-        else if(at>=windowStart+pageSize)windowStart=at-pageSize+1
+        // Page-aligned windows: stepping inside a page never re-renders.
+        if(at<windowStart||at>=windowStart+pageSize)windowStart=(at/pageSize)*pageSize
         val tag=when{atlasLogo!=null->"atlas-drawer-row-$at";cineDef!=null->"cine-drawer-row-$at";else->"channel-drawer-row-$at"}
         val visible=stage.findViewWithTag<View>(tag)
         if(visible!=null){
