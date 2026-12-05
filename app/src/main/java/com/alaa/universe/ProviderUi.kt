@@ -12,6 +12,9 @@ import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 
 /** Real-provider routes. Lists are paged so a 50,000 item account never creates 50,000 Views. */
+/** Tag key holding each channel's own logo URL, set on its badge ImageView. */
+object ChannelLogo { const val KEY_URL: Int = 0x43484c4f }
+
 class ProviderUi(private val screen:UniverseScreen) {
     private val context=screen.context
     private val manualRepository=ProviderRepository(context)
@@ -772,8 +775,9 @@ class ProviderUi(private val screen:UniverseScreen) {
         stage!!.put(image,x,y,w,h);pictures.add(image)
         com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString()).diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).override(w,h).timeout(15000).into(image)
     }
-    private fun bindAtlasChannelLogo(e:MediaEntry,image:ImageView) = bindAtlasChannelLogo(e,image,Atlas.mint,64)
-    private fun bindAtlasChannelLogo(e:MediaEntry,image:ImageView,placeholderTint:Int,decodeSize:Int) {
+    private fun bindChannelLogo(e:MediaEntry,image:ImageView) = bindChannelLogo(e,image,accent,64)
+    private fun bindChannelLogo(e:MediaEntry,image:ImageView,placeholderTint:Int,decodeSize:Int) {
+        image.setTag(ChannelLogo.KEY_URL, e.icon.trim())
         val placeholder=androidx.core.content.ContextCompat.getDrawable(context,R.drawable.ic_live_tv)!!.mutate().apply{setTint(placeholderTint)}
         image.setImageDrawable(placeholder)
         if(!testMode && !repository.isVisible(e))return
@@ -791,6 +795,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         })
         if(image.isAttachedToWindow)load()
     }
+    private fun bindAtlasChannelLogo(e:MediaEntry,image:ImageView) = bindChannelLogo(e,image,Atlas.mint,64)
+    private fun bindAtlasChannelLogo(e:MediaEntry,image:ImageView,placeholderTint:Int,decodeSize:Int) = bindChannelLogo(e,image,placeholderTint,decodeSize)
     private fun detailsMetadata(e:MediaEntry):String = listOfNotNull(
         e.releaseYear?.toString(),e.durationSeconds?.let{PlaybackProgressStore.formatTime(it*1000)},
         e.rating?.takeIf{it>0}?.let{"★ ${"%.1f".format(java.util.Locale.ROOT,it)}"}
@@ -977,7 +983,22 @@ class ProviderUi(private val screen:UniverseScreen) {
                 }
             }.also{v->
                 v.tag="provider-entry-${e.id}"
-                if(live)bindMove(v,false,e.id)
+                if(live){
+                    bindMove(v,false,e.id)
+                    val badgeSize=44
+                    val badge=ImageView(context).apply{
+                        tag="channel-logo-${e.id}"
+                        scaleType=ImageView.ScaleType.FIT_CENTER
+                        isFocusable=false;isClickable=false
+                        background=surface(0x22ffffff.toInt())
+                        importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }
+                    stage!!.put(badge,x+14,y+(h-badgeSize)/2,badgeSize,badgeSize)
+                    bindChannelLogo(e,badge,accent,64)
+                    v.addOnLayoutChangeListener{row,_,t0,_,b0,_,ot0,_,ob0->
+                        if(b0-t0!=ob0-ot0){val scale=(b0-t0).toFloat()/h; row.setPadding((74*scale).toInt(),0,(18*scale).toInt(),0)}
+                    }
+                }
                 if(!live){
                     text(e.name.take(1),x+14,y+28,w-28,if(harak)220 else 265,60f).apply{gravity=Gravity.CENTER;setTextColor(accent)}
                     artwork(e,x+5,y+5,w-10,if(harak)240 else 295)
@@ -1476,7 +1497,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             closeChannelList();selected=entry;playChecked(entry);recents.add(identity(entry));saveState()
             if(!refreshFullscreen())fullscreen();fullscreenControls?.conceal()
         },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null,
-            roomy=atlas&&DrawerAppearance.roomy(context))
+            roomy=atlas&&DrawerAppearance.roomy(context),bindLogo={ e,image -> bindChannelLogo(e,image,accent,64) })
         channelOverlay=overlay
         stage!!.put(overlay,0,0,1920,1080)
     }

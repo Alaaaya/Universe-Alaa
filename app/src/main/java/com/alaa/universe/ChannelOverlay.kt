@@ -10,7 +10,8 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                      private val accent:Int,private val choose:(MediaEntry)->Unit,
                      private val close:()->Unit,
                      private val atlasLogo:((MediaEntry,ImageView)->Unit)?=null,
-                     private val roomy:Boolean=false):FrameLayout(context) {
+                     private val roomy:Boolean=false,
+                     private val bindLogo:((MediaEntry,ImageView)->Unit)?=null):FrameLayout(context) {
     private val stage=Stage(context).apply{transparent=true}
     private var at=BrowseIndex.positionOf(channels,playing).coerceAtLeast(0)
     private var releasedKey:Int?=null
@@ -36,6 +37,19 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
             val y=126+i*98
             val row=Harak.button(stage,e.name,28,y,602,86,26f){choose(e)}
             row.tag="channel-drawer-row-$index"
+            val logoBinder=bindLogo
+            if(logoBinder!=null){
+                val badge=ImageView(context).apply{
+                    tag="channel-overlay-logo-$index"
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    isFocusable=false;isClickable=false
+                    background=Atlas.shape(0x22ffffff.toInt(),10f)
+                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    addOnLayoutChangeListener{vv,_,t,_,b,_,ot,_,ob-> if(b-t!=ob-ot){val pad=(b-t)/9; vv.setPadding(pad,pad,pad,pad)}}
+                }
+                stage.put(badge,52,y+(86-48)/2,48,48);logoBinder(e,badge)
+                row.addOnLayoutChangeListener{vv,_,t,_,b,_,ot,_,ob-> if(b-t!=ob-ot){val scale=(b-t).toFloat()/86; vv.setPadding((86*scale).toInt(),0,(18*scale).toInt(),0)}}
+            }
             row.contentDescription="Channel ${e.name}"
             row.setOnFocusChangeListener(null)
             row.background=StateListDrawable().apply {
