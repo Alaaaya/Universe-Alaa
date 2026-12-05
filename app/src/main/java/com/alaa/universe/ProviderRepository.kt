@@ -290,22 +290,22 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         activeSnapshot
     } }
     fun connect(login: ProviderLogin): ProviderSnapshot = prepareConnect(login).invoke()
-    internal fun prepareConnect(login: ProviderLogin, loadAllCategories: Boolean = true): () -> ProviderSnapshot = safe {
+    internal fun prepareConnect(login: ProviderLogin, loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): () -> ProviderSnapshot = safe {
         validateLogin(login)
-        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
+        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank() || fullCatalogue) 600L else 90L
         operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L;progress="Starting connection…"
         val normalized = login.copy(name = login.name.trim().ifBlank {
             validatedUrl(login.m3uUrl.ifBlank { login.server }, login.allowHttp).host
         })
         val ticket = synchronized(stateLock) { ensureLoaded(); ++generation }
         val operation: () -> ProviderSnapshot = {
-            try { safe { loadAndPublish(normalized, ticket, loadAllCategories) } }
+            try { safe { loadAndPublish(normalized, ticket, loadAllCategories, fullCatalogue) } }
             finally { synchronized(stateLock) { if (ticket == generation) operationDeadline = Long.MAX_VALUE } }
         }
         operation
     }
-    private fun loadAndPublish(login: ProviderLogin, ticket: Long, loadAllCategories: Boolean = true): ProviderSnapshot {
-        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
+    private fun loadAndPublish(login: ProviderLogin, ticket: Long, loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): ProviderSnapshot {
+        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank() || fullCatalogue) 600L else 90L
         operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L
         var resolvedLogin = login
         val result = if (login.m3uUrl.isNotBlank()) {
@@ -317,9 +317,9 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
                 if (xtream == null) throw failure
                 checkTicket(ticket); checkDeadline()
                 resolvedLogin = xtream
-                loadXtream(xtream, ticket, loadAllCategories)
+                loadXtream(xtream, ticket, loadAllCategories, fullCatalogue)
             }
-        } else loadXtream(login, ticket, loadAllCategories)
+        } else loadXtream(login, ticket, loadAllCategories, fullCatalogue)
         checkDeadline();progress="Saving "+result.entries.size+" channels…"
         persist(resolvedLogin, result, ticket)
         progress="Ready · "+result.entries.size+" channels"
@@ -398,12 +398,12 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
             if (!committed) staged.forEach { runCatching { vault.delete(it) } }
         }
     }
-    fun refresh(loadAllCategories: Boolean = true): ProviderSnapshot = safe {
+    fun refresh(loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): ProviderSnapshot = safe {
         val request = synchronized(stateLock) {
             ensureLoaded()
             (activeLogin ?: error("Connect a provider first.")) to ++generation
         }
-        loadAndPublish(request.first, request.second, loadAllCategories)
+        loadAndPublish(request.first, request.second, loadAllCategories, fullCatalogue)
     }
     fun cachedEpisodes(series: MediaEntry): List<MediaEntry> {
         val ticket = synchronized(stateLock) {
@@ -548,7 +548,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         ++visibilityRevision; invalidate(); vault.clear(); memberships.clear(); policy = null; hiddenLocal = emptyMap(); vodExtensionOverrides.clear(); activeLogin = null; activeSnapshot = null; manifest = null; initialized = true
     }
 
-    private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean): ProviderSnapshot {
+    private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean, fullCatalogue: Boolean = false): ProviderSnapshot {
         checkDeadline(); progress="Connecting to server…"
         val user = validateAuth(JSONObject(fetch(api(l), l, ticket)))
         val categories = mutableListOf<MediaCategory>()
@@ -564,8 +564,19 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
             }
             categories += visible.distinctBy { it.id }
             if (loadAllCategories) for (category in visible.distinctBy { it.id }) entries += loadCategoryEntries(l, category, streamAction, ticket)
+            else if (fullCatalogue) {
+                // Full catalogue in three bulk calls (no category_id filter): each row carries
+                // its own category_ids, so All is the whole library and every category counts
+                // its own channels. A kind whose bulk call returns nothing falls back to the
+                // first-category load for live; movies/series stay with on-demand category load.
+                val bulk = loadBulkEntries(l, kind, streamAction, ticket)
+                if (bulk.isNotEmpty()) entries += bulk
+                else if (kind == "live") visible.distinctBy { it.id }.firstOrNull()?.let {
+                    entries += loadCategoryEntries(l, it, streamAction, ticket)
+                }
+            }
         }
-        if (!loadAllCategories) {
+        if (!loadAllCategories && !fullCatalogue) {
             // Panel accounts can expose thousands of categories. Publish metadata and one
             // live category promptly; category-open already fetches the rest on demand.
             val previous = synchronized(stateLock) {
@@ -584,6 +595,28 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
         }
         val expiry = user.optString("exp_date").toLongOrNull()?.takeIf { it > 0 }
         return ProviderSnapshot(l.name, expiry, mergeMemberships(entries,ticket).filter { allowed(it.kind,it.categoryIds,ticket) }, categories)
+    }
+    /** One bulk call for a whole kind (no category_id): rows are placed by their declared
+     *  category_ids memberships. Blank/unknown memberships are never accepted. */
+    private fun loadBulkEntries(l: ProviderLogin, kind: String, action: String, ticket: Long): List<MediaEntry> {
+        checkDeadline(); progress="Loading all $kind content…"
+        val rows = mutableListOf<MediaEntry>()
+        arrayRows(api(l, action), l, ticket) { row ->
+            val membership = row.optString("category_id")
+            val rawIds = row.optJSONArray("category_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                    ?.takeIf { it.isNotEmpty() }
+            val ids = rawIds ?: setOf(membership)
+            if (ids.none { it.isBlank() } && allowed(kind, ids, ticket)) rows += MediaEntry(
+                    row.get(if (kind == "series") "series_id" else "stream_id").toString(), row.optString("name", "Untitled"),
+                    membership.ifBlank { ids.first() }, kind, row.optString(if (kind == "series") "cover" else "stream_icon"),
+                    extension(row.optString("container_extension", "mp4")), plot = row.optString("plot"), categoryIds = ids,
+                    releaseYear = (row.optString("year").ifBlank{row.optString("releaseDate")}).take(4).toIntOrNull(),
+                    addedTimestamp = row.optString("added").toLongOrNull(),
+                    viewCount = row.optString("views").toLongOrNull(),
+                    rating = row.optString("rating").toDoubleOrNull(),
+                    durationSeconds = parseDurationSeconds(row.optString("duration_secs").ifBlank{row.optString("duration")}))
+        }
+        return rows
     }
     private fun loadCategoryEntries(l: ProviderLogin, category: MediaCategory, action: String, ticket: Long): List<MediaEntry> {
         checkDeadline(); progress="Loading " + category.kind + " channels…"

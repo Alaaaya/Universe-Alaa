@@ -27,11 +27,19 @@ class FullscreenControls(
     private val harak=accent==Harak.GOLD
     private val atlas=accent==Atlas.mint
     private fun copy(ar:String,en:String)=if(atlas)ar else en
-    private fun leadingControl()=atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
+    private fun leadingControl()=pillChannels ?: atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
     private var atlasChannels:Control?=null
     private var atlasState:TextView?=null
     private var atlasClock:TextView?=null
     private val localClock by lazy { android.text.format.DateFormat.getTimeFormat(context) }
+    private val pillActive=live && PlayerBarStyle.pill(context)
+    val pillStyleActive get()=pillActive
+    private var pillChannels:Control?=null
+    private var pillName:TextView?=null
+    private var pillMeta:TextView?=null
+    private var pillTooltip:TextView?=null
+    private var pillShowing=false
+    private var pillSubtitleText=subtitle
     var openChannels:(()->Unit)?=null
     private lateinit var pause:Control
     private lateinit var heart:Control
@@ -107,8 +115,9 @@ class FullscreenControls(
         progress.id=View.generateViewId();row.forEach{it.nextFocusUpId=if(live)back.id else progress.id}
         progress.nextFocusDownId=pause.id;progress.nextFocusUpId=back.id;back.nextFocusDownId=if(live)pause.id else progress.id
         progress.nextFocusLeftId=progress.id;progress.nextFocusRightId=progress.id
-        if(harak)applyHarak(subtitle)
-        if(atlas&&live)applyAtlasLive(back,image,subtitle)
+        if(pillActive)applyPill(back,image,subtitle)
+        else if(harak)applyHarak(subtitle)
+        else if(atlas&&live)applyAtlasLive(back,image,subtitle)
         update()
     }
 
@@ -163,6 +172,119 @@ class FullscreenControls(
         }
         back.bringToFront();back.nextFocusDownId=channels.id
 
+    }
+
+
+    /**
+     * Floating pill for live channels. Layout is fixed at
+     * 1920x1080 design units; only real channel data and the existing
+     * actions (channels, favourite, quality, subtitles, more) are used.
+     */
+    private fun applyPill(back:Control,image:ImageView,subtitle:String) {
+        pillSubtitleText=subtitle
+        val original=(0 until stage.childCount).map(stage::getChildAt)
+        original.forEach { if(it!==back && it!==image) {it.visibility=View.GONE;it.isFocusable=false;it.isFocusableInTouchMode=false} }
+        back.goldStyle=false
+        // Soft dark gradient behind the capsule so text stays readable on bright video.
+        stage.put(View(context).apply{
+            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x00000000,0x8c000000.toInt()))
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },0,702,1920,378)
+        // Capsule: centered, 56 units above the bottom edge, auto-width content.
+        val capsuleX=436;val capsuleY=904;val capsuleW=1048;val capsuleH=120
+        val capsule=GradientDrawable().apply{
+            setColor(0xd10e1414.toInt());cornerRadius=capsuleH/2f;setStroke(2,0x1fffffff)
+        }
+        stage.put(View(context).apply{background=capsule;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},capsuleX,capsuleY,capsuleW,capsuleH)
+        // Circular white logo (right side in RTL).
+        stage.put(View(context).apply{
+            background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=42f}
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        },1382,922,84,84)
+        stage.place(image,1388,928,72,72);image.bringToFront()
+        // Info block: name + red live pill, then quality / on-air / clock.
+        pillName=label(" ",1053,922,309,44,30f).apply{
+            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-name"
+            gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
+        }
+        pillMeta=label(" ",932,974,430,34,20f).apply{
+            setTextColor(0xffb9b9c9.toInt());tag="pill-player-meta"
+            textDirection=View.TEXT_DIRECTION_RTL
+            gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
+        }
+        label("● مباشر",963,926,80,36,20f).apply{
+            gravity=Gravity.CENTER;background=rounded(0xffe5392f.toInt(),18f)
+            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-live"
+        }
+        pillName?.text=item.name.trim()
+        pillMeta?.text=pillMetaText()
+        // Thin vertical divider between info and the action buttons.
+        stage.put(View(context).apply{background=rounded(0x33ffffff,1f);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},911,932,2,64)
+        val channels=control("القنوات","channels",817,926,76){openChannels?.invoke()}
+        channels.tag="pill-player-channels"
+        val subs=buttons.filterIsInstance<Control>().first{it.icon=="subs"}
+        val quality=buttons.filterIsInstance<Control>().first{it.icon=="quality"}
+        val gear=buttons.filterIsInstance<Control>().first{it.icon=="gear"}
+        val row=listOf(
+            channels to "القنوات",
+            heart to "المفضلة",
+            quality to "الجودة",
+            subs to "الترجمة",
+            gear to "الإعدادات"
+        )
+        val xs=listOf(817,727,637,547,457)
+        row.forEachIndexed { i,(b,_) ->
+            b.pillStyle=true
+            b.visibility=View.VISIBLE;b.isFocusable=true;b.isFocusableInTouchMode=true;b.isEnabled=true
+            stage.place(b,xs[i],926,76,76);b.bringToFront()
+            b.nextFocusLeftId=row.getOrNull(i+1)?.first?.id?:b.id
+            b.nextFocusRightId=row.getOrNull(i-1)?.first?.id?:b.id
+            b.nextFocusUpId=b.id;b.nextFocusDownId=b.id
+        }
+        // Toggle wiring matches the current bar; subtitles are dimmed when the stream has none.
+        channels.contentDescription="القنوات"
+        heart.contentDescription="المفضلة";heart.tag="pill-player-favorite"
+        quality.contentDescription="الجودة";quality.tag="pill-player-quality";quality.icon="hd"
+        subs.contentDescription="الترجمة";subs.tag="pill-player-subs"
+        gear.contentDescription="الإعدادات";gear.tag="pill-player-gear"
+        subs.alpha=.35f
+        pillTooltip=label("",0,0,170,44,20f).apply{
+            gravity=Gravity.CENTER;setTextColor(0xff141419.toInt())
+            background=rounded(Color.WHITE,10f);tag="pill-player-tooltip";visibility=View.GONE
+            isFocusable=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        row.forEach { (b,text) ->
+            b.setOnFocusChangeListener{_,focused->
+                if(focused)show()
+                b.scaleX=if(focused)1.12f else 1f;b.scaleY=if(focused)1.12f else 1f
+                if(focused){pillTooltip?.let{t->t.text=text;t.visibility=View.VISIBLE;
+                    b.post{stage.place(t,b.x.toInt()+38-85,870,170,44);t.bringToFront()}}}
+                else if(row.none{(it.first.hasFocus())})pillTooltip?.visibility=View.GONE
+                b.invalidate()
+            }
+        }
+        pillChannels=channels
+        // Back stays the escape hatch; Back key hides the bar via ProviderUi.
+        back.nextFocusDownId=channels.id
+        stage.place(back,24,24,74,74);back.bringToFront()
+    }
+
+    private fun pillMetaText():String {
+        val quality=runCatching {
+            val p=session.player
+            val group=p?.currentTracks?.groups?.firstOrNull{it.type==C.TRACK_TYPE_VIDEO}
+            val format=group?.let{g->(0 until g.length).firstOrNull{g.isTrackSupported(it)}?.let{g.getTrackFormat(it)}}
+            val h=format?.height?:0
+            when{
+                h>=2160->"4K · UHD ${h}P"
+                h>=1080->"HD · ${h}P"
+                h>=720->"HD · ${h}P"
+                h>0->"${h}P"
+                else->null
+            }
+        }.getOrNull() ?: pillSubtitleText.ifBlank{"بث مباشر"}
+        return "$quality · على الهواء الآن · ${PlayerBarStyle.arabicClock()}"
     }
 
     private fun toggleAtlasTransport(){
@@ -247,9 +369,17 @@ class FullscreenControls(
     private var atlasDrawerOpen=false
     fun show(){
         if(atlasDrawerOpen)return
-        visibility=View.VISIBLE
+        if(pillActive){
+            pillShowing=true
+            animate().cancel()
+            visibility=View.VISIBLE
+            alpha=0f;translationY=12f
+            animate().alpha(1f).translationY(0f).setDuration(150).start()
+        } else {
+            visibility=View.VISIBLE
+        }
         main.removeCallbacks(hide)
-        if(attached)main.postDelayed(hide,4000)
+        if(attached)main.postDelayed(hide,if(pillActive) 1000 else 4000)
     }
     fun setAtlasDrawerOpen(open:Boolean){
         val channels=atlasChannels?:return
@@ -260,14 +390,22 @@ class FullscreenControls(
     fun conceal(){
         main.removeCallbacks(hide)
         setAtlasTransport(false)
-        visibility=View.INVISIBLE
+        if(pillActive){
+            pillShowing=false
+            pillTooltip?.visibility=View.GONE
+            animate().cancel()
+            // The requested one-second timeout ends with a fully hidden bar.
+            visibility=View.INVISIBLE;alpha=1f;translationY=0f
+        } else {
+            visibility=View.INVISIBLE
+        }
         clearFocus()
         // Keep a real focus target when the overlay disappears, not PlayerView.
         (parent as? View)?.apply{isFocusable=true;isFocusableInTouchMode=true;requestFocus()}
     }
     fun reveal():Boolean {
         if(atlasDrawerOpen)return false
-        val hidden=visibility!=View.VISIBLE
+        val hidden=visibility!=View.VISIBLE || (pillActive && !pillShowing)
         show()
         if(hidden || findFocus()==null)leadingControl().requestFocus()
         return hidden
@@ -287,6 +425,9 @@ class FullscreenControls(
         stage.findViewWithTag<TextView>("atlas-player-subtitle")?.let{it.text=newSubtitle}
         stage.findViewWithTag<TextView>("harak-player-name")?.let{it.text=name}
         stage.findViewWithTag<TextView>("harak-player-subtitle")?.let{it.text=newSubtitle}
+        pillSubtitleText=newSubtitle
+        pillName?.text=name
+        pillMeta?.text=pillMetaText()
         headerArtwork?.let{artwork(it)}
         update()
     }
@@ -300,8 +441,8 @@ class FullscreenControls(
         progress.visibility=if(live)View.INVISIBLE else View.VISIBLE
         progress.isEnabled=known && !live
         progress.isFocusable=known && !live
-        if(!((harak||atlas)&&live))buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
-        if(!(harak&&live))buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
+        if(!((harak||atlas)&&live) && !pillActive)buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
+        if(!(harak&&live) && !pillActive)buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
         (stage.findViewWithTag<TextView>("elapsed-time")).text=if(live)copy("● مباشر","● LIVE") else clock(position)
         percent.text=if(live)copy("بث مباشر","Live broadcast") else if(known)"${(progress.fraction*100).toInt()}%" else if(harak||atlas)"المدة غير متاحة" else "Duration unavailable"
         total.text=if(!live&&known)(if(harak||atlas)"المدة  " else "Total  ")+clock(duration) else ""
@@ -321,6 +462,7 @@ class FullscreenControls(
             }
             if(state.text!=value)state.text=value
         }
+        pillMeta?.let{pillMeta?.text=pillMetaText()}
         if(!(harak&&live))pause.icon=if(p?.playWhenReady==false)"play" else "pause";pause.invalidate()
     }
     override fun onAttachedToWindow(){super.onAttachedToWindow();attached=true;main.post(tick);show()}
@@ -338,6 +480,7 @@ class FullscreenControls(
         var primary=false
         var dockLabel:String?=null
         var goldStyle=false
+        var pillStyle=false
         private var dockLayout:android.text.StaticLayout?=null
         private var dockLayoutText:String?=null
         private var dockLayoutHeight=0
@@ -366,10 +509,14 @@ class FullscreenControls(
             val themed=accent==Harak.GOLD
             val goldFill=themed&&(primary||hasFocus())
             val p=Paint(3).apply{color=if(primary)accent else if(themed)0xff201d26.toInt() else 0xb5222932.toInt()}
+            if(pillStyle)p.color=if(hasFocus()||isPressed)Color.WHITE else 0x14ffffff
             if(goldFill)p.shader=LinearGradient(8f,8f,72f,72f,intArrayOf(0xfffdeeb5.toInt(),0xffb98b2d.toInt()),null,Shader.TileMode.CLAMP)
             if(dock==null)c.drawCircle(40f,40f,36f,p);p.shader=null
-            if(dock==null&&hasFocus()){p.color=if(themed)Harak.GOLD else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(40f,40f,39f,p)}
-            p.color=if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
+            if(pillStyle){
+                if(hasFocus()||isPressed){p.color=0x40ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=5f;c.drawCircle(40f,40f,38f,p)}
+            } else if(dock==null&&hasFocus()){p.color=if(themed)Harak.GOLD else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(40f,40f,39f,p)}
+            p.color=if(pillStyle) { if(hasFocus()||isPressed)0xff141419.toInt() else 0xffe6e6ee.toInt() }
+                else if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
             fun line(x:Float,y:Float,a:Float,b:Float)=c.drawLine(x,y,a,b,p)
             fun triangle(x:Float,reverse:Boolean=false){val d=if(reverse)-1 else 1;val path=Path().apply{moveTo(x-6*d,29f);lineTo(x+9*d,40f);lineTo(x-6*d,51f);close()};p.style=Paint.Style.FILL;c.drawPath(path,p);p.style=Paint.Style.STROKE}
             when(icon){

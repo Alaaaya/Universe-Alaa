@@ -144,7 +144,6 @@ class HideCategoriesManualTest {
         // Dialog: click hidden row opens الفئات المخفية dialog listing hidden
         settingsRow!!.performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        val dialogs = org.robolectric.Shadows.shadowOf(Robolectric.getBackgroundThreadScheduler()).queue
         // Latest alert dialog via shadows
         val latest = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         println("dialog shown=${latest!=null}")

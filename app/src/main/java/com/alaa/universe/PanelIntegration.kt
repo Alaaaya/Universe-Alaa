@@ -127,7 +127,7 @@ internal class PanelIntegration(
                 configuredLogin=login;configKey=key;ownsProvider=true;status="Connecting playlist";loading=true
                 // Policy-only changes keep visible content and fetch category metadata, NOT newly unhidden streams.
                 val load: () -> ProviderSnapshot = if(sameProvider && policyChanged && repository.cached()!=null && type=="xtream")
-                    ({ repository.refreshCategories() }) else repository.prepareConnect(login, loadAllCategories=false)
+                    ({ repository.refreshCategories() }) else repository.prepareConnect(login, loadAllCategories=false, fullCatalogue=true)
                 main.execute { synchronized(lock) { if(ticket==generation&&!closed) { stopped();changed(null,status) } } }
                 io.execute {
                     val cached=runCatching{repository.cached()}.getOrNull()

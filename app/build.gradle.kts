@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "com.alaa.universe"
  compileSdk = 36
- defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 100; versionName = "1.0.0" }
+ defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 102; versionName = "1.0.2" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  buildTypes {
   create("atlasPreview") {

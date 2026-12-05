@@ -75,7 +75,7 @@ class MoviePlaybackTest {
         assertEquals("mp4", r.retryExtensionFor(m2))
         // MediaItem with mime builds (Robolectric)
         val item = androidx.media3.common.MediaItem.Builder().setUri(r.streamUrl(m)).setMimeType(r.mimeTypeFor(m)).build()
-        assertEquals("video/x-matroska", item.mediaType)
+        assertEquals("video/x-matroska", item.localConfiguration?.mimeType)
         assertEquals(r.streamUrl(m), item.localConfiguration?.uri?.toString())
     }
     @Test fun liveAndEpisodeMimeUnchanged() {
