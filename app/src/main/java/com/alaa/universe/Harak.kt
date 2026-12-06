@@ -21,8 +21,8 @@ object Harak {
         return (if(heading)headingFont else bodyFont)!!
     }
     fun box(fill:Int=0xff121116.toInt(),radius:Float=16f,focus:Boolean=false)=GradientDrawable().apply {
-        setColor(if(focus)0xff201d26.toInt() else fill);cornerRadius=radius
-        setStroke(if(focus)2 else 1,if(focus)GOLD else 0x306c592e)
+        setColor(if(focus)0xff2a2418.toInt() else fill);cornerRadius=radius
+        setStroke(if(focus)3 else 2,if(focus)GOLD else 0xff3a3122.toInt())
     }
     fun gold()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xfffdeeb5.toInt(),0xffe7c46a.toInt(),0xffb98b2d.toInt(),0xfff2d685.toInt())).apply{cornerRadius=18f}
     fun icon(s:Stage,res:Int,x:Int,y:Int,w:Int,h:Int) {
@@ -44,8 +44,6 @@ object Harak {
             setOnFocusChangeListener{_,f->
                 background=if(primary&&!f)gold() else box(focus=f)
                 setTextColor(if(primary&&!f)INK else FG)
-                // Source theme deliberately does not scale focused controls.
-                animate().alpha(1f).setDuration(140).start()
             }
         }
     fun chrome(s:Stage,screen:UniverseScreen,title:String="",active:Int=0):List<TextView> {
@@ -54,7 +52,7 @@ object Harak {
         label(s,"universe",if(screen.page=="home")28 else 108,28,if(screen.page=="home")252 else 174,42,if(screen.page=="home")32f else 26f,true)
         label(s,"Alaa",if(screen.page=="home")28 else 108,69,174,35,22f,false,GOLD)
         val labels=listOf("الرئيسية","البث المباشر","الأفلام","المسلسلات","المفضلة","المشاهدة الأخيرة","قائمة التشغيل","الإعدادات")
-        val icons=listOf(R.drawable.ic_live_tv,R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_subscriptions,R.drawable.ic_refresh,R.drawable.ic_subscriptions,R.drawable.ic_settings)
+        val icons=listOf(R.drawable.ic_home,R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_favorite_border,R.drawable.ic_history,R.drawable.ic_playlist_play,R.drawable.ic_settings)
         val rows=labels.mapIndexed{i,t->button(s,t,20,if(i==7)980 else 126+i*78,260,70,23f){
             when(i){0->screen.home();1->screen.categories();2->screen.catalogue(false);3->screen.catalogue(true);4->screen.provider.openSaved("favorites");5->screen.provider.openSaved("recent");6->screen.provider.loginDialog();7->screen.openThemes()}
         }.also{
@@ -63,9 +61,13 @@ object Harak {
             if(i==active)it.background=box(0xff252019.toInt())
         }}
         rows.forEachIndexed{i,v->v.tag="harak-nav-$i";v.nextFocusUpId=rows.getOrNull(i-1)?.id?:v.id;v.nextFocusDownId=rows.getOrNull(i+1)?.id?:v.id}
-        label(s,if(title.isBlank())"ابحث عن قناة، فيلم أو مسلسل ..." else title,348,22,640,64,27f).apply{background=box();setPadding(22,0,22,0)}
-        label(s,screen.fixedClock?:java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date()),1665,16,210,58,46f,true,GOLD).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        label(s,java.text.SimpleDateFormat("EEEE، d MMMM yyyy",java.util.Locale.forLanguageTag("ar")).format(java.util.Date()),1530,76,345,26,18f,false,MUTED).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        run{
+            val searchLabel=if(title.isBlank())"ابحث عن قناة، فيلم أو مسلسل ..." else title
+            val pill=button(s,searchLabel,348,22,640,64,27f){screen.provider.showQuickSearch()}.apply{tag="harak-search-pill";setPadding(22,0,22,0)}
+            if(title.isNotBlank()){pill.isFocusable=false;pill.isClickable=false;pill.background=box()}
+        }
+        label(s,screen.fixedClock?:java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date()),1665,16,210,58,46f,true,GOLD).apply{gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL;tag="classic-home-clock"}
+        label(s,java.text.SimpleDateFormat("EEEE، d MMMM yyyy",java.util.Locale.forLanguageTag("ar")).format(java.util.Date()),1530,76,345,26,18f,false,MUTED).apply{gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL;tag="classic-home-date"}
         return rows
     }
     fun home(screen:UniverseScreen,s:Stage) {
@@ -80,10 +82,10 @@ object Harak {
             if(hero!=null)screen.provider.openHomeEntry(hero) else screen.provider.loginDialog()
         }
         button(s,"مزيد من المعلومات",650,431,240,64,24f){if(hero!=null)screen.provider.openHomeEntry(hero) else screen.provider.loginDialog()}
-        val poster=ImageView(s.context).apply{background=box(0xff28231f.toInt(),18f);rotation=4f;scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false}
+        val poster=ImageView(s.context).apply{background=box(0xff28231f.toInt(),18f);scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false}
         s.put(poster,1570,158,236,350);hero?.let{screen.provider.homeArtwork(it,poster)}
         val labels=listOf("البث المباشر","الأفلام","المسلسلات","المفضلة","المشاهدة الأخيرة","تحديث")
-        val tileIcons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_subscriptions,R.drawable.ic_refresh,R.drawable.ic_refresh)
+        val tileIcons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_favorite_border,R.drawable.ic_history,R.drawable.ic_refresh)
         val cards=labels.mapIndexed{i,t->
             val x=348+i*258
             val b=button(s,"",x,576,238,124,26f){
@@ -94,15 +96,15 @@ object Harak {
             val count=when(i){0->screen.provider.homeCount("live").toString();1->screen.provider.homeCount("movie").toString();2->screen.provider.homeCount("series").toString();else->""}
             label(s,if(count.isBlank())"" else count+" "+listOf("قناة محمّلة","فيلم","مسلسل")[i],x+80,642,140,32,17f,false,MUTED);b
         }
-        s.put(View(s.context).apply{setBackgroundColor(GOLD)},348,748,4,32)
-        label(s,"أحدث الأفلام",370,734,1100,56,32f,true)
-        button(s,"عرض الكل",1710,740,166,50,21f){screen.catalogue(false)}
+        s.put(View(s.context).apply{setBackgroundColor(GOLD)},348,712,4,32)
+        label(s,"أحدث الأفلام",370,700,1100,56,32f,true)
+        button(s,"عرض الكل",1710,700,166,50,21f){screen.catalogue(false)}
         entries.filter{it.kind=="movie"||it.kind=="series"}.take(6).forEachIndexed{i,e->
             val x=348+i*250
-            button(s,"",x,808,208,360){screen.provider.openHomeEntry(e)}.also{it.contentDescription=e.name;it.tag="harak-poster-"+e.id}
+            button(s,"",x,760,208,300){screen.provider.openHomeEntry(e)}.also{it.contentDescription=e.name;it.tag="harak-poster-"+e.id}
             val image=ImageView(s.context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false;background=box()}
-            s.put(image,x+7,808,194,292);screen.provider.homeArtwork(e,image)
-            label(s,"HD",x+12,822,50,30,16f,false,GOLD).background=box()
+            s.put(image,x+14,766,180,270);screen.provider.homeArtwork(e,image)
+            VodBrowseStyles.badgeFor(e)?.let{label(s,it,x+20,776,60,30,16f,false,GOLD).background=box()}
         }
         play.tag="harak-play"
         nav.forEach{it.nextFocusRightId=play.id}

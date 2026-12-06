@@ -2,6 +2,7 @@ package com.alaa.universe
 
 import android.content.Context
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
 import android.text.TextUtils
@@ -62,12 +63,15 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     private fun button(value:String,x:Int,y:Int,w:Int,h:Int,size:Float=28f,action:()->Unit):TextView =
         text(value,x,y,w,h,size).apply{
             id=View.generateViewId();isFocusable=true;isFocusableInTouchMode=true;isClickable=true
-            background=if(modern)modernSurface(false) else surface(0x22020c1c)
-            setOnFocusChangeListener{_,f->background=if(modern)modernSurface(f) else surface(if(f)accent else 0x22020c1c)}
+            background=if(modern)modernSurface(false) else GradientDrawable().apply{setColor(0x22020c1c);cornerRadius=12f;setStroke(2,0xff344253.toInt())}
+            setOnFocusChangeListener{_,f->background=if(modern)modernSurface(f) else GradientDrawable().apply{setColor(if(f)0xff1f3f78.toInt() else 0x22020c1c);cornerRadius=12f;setStroke(if(f)4 else 2,if(f)accent else 0xff344253.toInt())}}
             setOnClickListener{action()}
         }
     internal val modern get()=theme=="graphite"||theme=="aurora"
-    internal fun modernSurface(focused:Boolean)=surface(if(focused)0xff20364a.toInt() else 0xaa152134.toInt(),if(focused)accent else 0xff344253.toInt()).apply{cornerRadius=18f}
+    internal fun modernSurface(focused:Boolean)=GradientDrawable().apply{
+        setColor(if(focused)0xff24425a.toInt() else 0xaa152134.toInt());cornerRadius=18f
+        setStroke(if(focused)4 else 2,if(focused)accent else 0xff344253.toInt())
+    }
     private fun modernHome(){
         val label=if(theme=="graphite")"Graphite" else "Aurora"
         mark(74,65,76)
@@ -84,7 +88,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
                 homeIndex=i
                 when(i){0->categories();1->catalogue(false);2->catalogue(true);3->provider.loginDialog();4->themeDialog();5->provider.refresh()}
             }.apply{
-                tag="modern-home-$i";gravity=Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM;setPadding(0,0,0,(context.resources.displayMetrics.density*12).toInt());typeface=Typeface.DEFAULT_BOLD
+                tag="modern-home-$i";gravity=Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM;setPadding(0,0,0,24);typeface=Typeface.DEFAULT_BOLD
             }.also{icon(icons[i],x+229,y+49,100,100)}
         }
         cards.forEachIndexed{i,v->
@@ -118,11 +122,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         text(clock(),338,43,180,38,25f,0xff9aaec8.toInt()).tag="classic-home-clock"
         text(homeDate(),54,85,270,34,22f,0xff8096b4.toInt()).tag="classic-home-date"
         text("—",338,85,160,34,22f,0xff8096b4.toInt())
-        text("(Days Left: "+daysLeft()+")",54,137,440,35,22f,0xff8096b4.toInt())
-        stage.put(View(context).apply{setBackgroundColor(0x40738ba8)},314,47,1,72)
-        text(if(arabic)"الموقع غير محدد" else "Location unavailable",1480,43,385,40,25f,0xff9aaec8.toInt()).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        text("—°",1570,93,295,36,25f,0xff9aaec8.toInt()).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
-        text(if(arabic)"الطقس غير متصل" else "Weather unavailable",1480,135,385,35,21f,0xff8096b4.toInt()).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        expiresText()?.let{text(it,54,137,440,35,22f,0xff8096b4.toInt())}
         mark(738,315,90)
         text("universe-Alaa",835,326,490,72,52f)
         val labels=listOf("Live TV","Movies","Series","Change Server","Settings","Refresh Playlist")
@@ -150,18 +150,18 @@ class UniverseScreen(context:Context): FrameLayout(context) {
                 }
             }
             if(++prayerTickCount%15==0)PrayerTimes.refresh(context){runCatching { AdhanScheduler.schedule(context) };post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
-            postDelayed(this,60000)
+            postDelayed(this,60000-System.currentTimeMillis()%60000)
         }
     }
     override fun onAttachedToWindow(){
-        super.onAttachedToWindow();postDelayed(prayerTick,60000)
+        super.onAttachedToWindow();postDelayed(prayerTick,60000-System.currentTimeMillis()%60000)
         runCatching { AdhanScheduler.schedule(context) }
         PrayerTimes.refresh(context){runCatching { AdhanScheduler.schedule(context) };post{if(isAttachedToWindow&&homeTheme=="prayer"&&page=="home")updatePrayerDisplay()}}
     }
     override fun onDetachedFromWindow(){removeCallbacks(prayerTick);super.onDetachedFromWindow()}
     private fun glass(color:Int,stroke:Int,radius:Float=24f)=surface(color,stroke).apply{cornerRadius=radius}
-    private fun prayerClock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.US).apply{timeZone=TimeZone.getTimeZone("Europe/Berlin")}.format(Date())
-    private fun prayerDate()=SimpleDateFormat("dd MMMM yyyy",Locale.ENGLISH).apply{timeZone=TimeZone.getTimeZone("Europe/Berlin")}.format(fixedPrayerDate?:Date())
+    private fun prayerClock()=fixedClock?:SimpleDateFormat("HH:mm",Locale.getDefault()).apply{timeZone=TimeZone.getDefault()}.format(Date())
+    private fun prayerDate()=SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).apply{timeZone=TimeZone.getDefault()}.format(fixedPrayerDate?:Date())
     private fun updatePrayerDisplay(){
         findViewWithTag<TextView>("prayer-clock")?.text=prayerClock()
         findViewWithTag<TextView>("prayer-date")?.text=prayerDate()
@@ -180,9 +180,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     }
     private fun prayerHome(){
         stage.put(PrayerBackdrop(context),0,0,1920,1080)
-        stage.put(GlassContour(context,0xff329fff.toInt(),35f),9,7,1902,206)
-        stage.put(View(context).apply{background=glass(0xd00b1429.toInt(),0xff59bfff.toInt(),35f)},24,22,1872,176)
-        text("AP",49,52,100,105,48f,Color.WHITE,true).apply{background=glass(0x99465478.toInt(),0x6673a6c6);typeface=Typeface.DEFAULT_BOLD}
+        stage.put(GlassContour(context,0xff329fff.toInt(),35f),48,54,1824,158)
+        stage.put(View(context).apply{background=glass(0xd00b1429.toInt(),0xff59bfff.toInt(),35f)},48,54,1824,158)
+        stage.put(AlaaMark(context,0xffd96af6.toInt()),49,52,100,100)
         text(provider.snapshot?.name?:"Not connected",174,46,340,39,29f,Color.WHITE)
         text(prayerDate(),174,91,350,30,22f,Color.WHITE).tag="prayer-date"
         stage.put(View(context).apply{background=surface(0x8887cfff.toInt())},532,54,2,100)
@@ -211,41 +211,72 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         logo.setSpan(android.text.style.ForegroundColorSpan(0xff37c5ff.toInt()),9,logo.length,0)
         text("",770,341,620,84,58f,Color.WHITE).apply{text=logo;typeface=Typeface.DEFAULT_BOLD;setShadowLayer(12f,0f,3f,Color.BLACK)}
         val colors=listOf(0xff169bff.toInt(),0xffff832a.toInt(),0xffb34ef0.toInt(),0xff22d5dc.toInt(),0xffee65bf.toInt(),0xff46dd93.toInt())
-        val labels=listOf("Live TV","Movies","Series","Change Server","Settings","Refresh Playlist")
+        val labels=listOf("البث المباشر","الأفلام","المسلسلات","تغيير المصدر","الإعدادات","تحديث القائمة")
         val icons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_server,R.drawable.ic_settings,R.drawable.ic_refresh)
         val cards=labels.mapIndexed{i,label->
-            val x=44+i*309;val color=colors[i]
-            val rim=NeonRim(context,color);stage.put(rim,x-17,543,321,330)
-            val v=button("",x,560,287,296){
+            val x=96+i*292;val color=colors[i]
+            val rim=NeonRim(context,color);stage.put(rim,x-14,543,292,330)
+            val v=button("",x,560,264,296){
                 homeIndex=i;when(i){0->categories();1->catalogue(false);2->catalogue(true);3->provider.loginDialog();4->themeDialog();5->provider.refresh()}
             }
             v.contentDescription=label
             fun paint(f:Boolean){
-                val bright=if(f)0xff007aff.toInt() else color
-                val dark=android.graphics.Color.rgb((Color.red(bright)*.26f).toInt(),(Color.green(bright)*.26f).toInt(),(Color.blue(bright)*.26f).toInt())
-                v.background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(bright,dark)).apply{cornerRadius=26f;setStroke(if(f)5 else 3,if(f)0xff70e5ff.toInt() else color)}
+                val bright=color
+                val lift=if(f)1.15f else 1f
+                val lifted=android.graphics.Color.rgb((Color.red(bright)*lift).toInt().coerceAtMost(255),(Color.green(bright)*lift).toInt().coerceAtMost(255),(Color.blue(bright)*lift).toInt().coerceAtMost(255))
+                val dark=android.graphics.Color.rgb((Color.red(lifted)*.26f).toInt(),(Color.green(lifted)*.26f).toInt(),(Color.blue(lifted)*.26f).toInt())
+                v.background=android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,intArrayOf(lifted,dark)).apply{cornerRadius=26f;setStroke(if(f)4 else 3,if(f)Color.WHITE else color)}
             }
             paint(false);v.setOnFocusChangeListener{_,f->paint(f);rim.active=f;rim.invalidate()}
             stage.put(ImageView(context).apply{setImageResource(icons[i]);setColorFilter(Color.WHITE);alpha=.95f},x+82,604,123,123)
-            text(label,x+7,762,273,62,29f,Color.WHITE,true).typeface=Typeface.DEFAULT_BOLD
+            stage.put(View(context).apply{background=glass(0x66000000,0x66000000,12f)},x+7,752,250,74)
+            text(label,x+7,762,250,62,29f,Color.WHITE,true).typeface=Typeface.DEFAULT_BOLD
             stage.put(GlassContour(context,color,5f),x+68,821,150,43)
             stage.put(View(context).apply{background=glass(color,color,5f)},x+88,840,110,7)
 
             v
         }
         cards.forEachIndexed{i,v->v.nextFocusLeftId=cards[maxOf(0,i-1)].id;v.nextFocusRightId=cards[minOf(5,i+1)].id;v.nextFocusUpId=v.id;v.nextFocusDownId=v.id}
-        stage.put(GlassContour(context,0xff53bcff.toInt(),32f),40,980,510,94)
-        text("Playlist: "+(provider.snapshot?.name?:"Not connected"),105,996,430,64,26f,Color.WHITE,true).background=glass(0xd0091429.toInt(),0xff73ceff.toInt(),32f)
+        stage.put(GlassContour(context,0xff53bcff.toInt(),32f),96,966,510,94)
+        text("القائمة: "+(provider.snapshot?.name?:"غير متصل"),141,982,430,64,26f,Color.WHITE,true).background=glass(0xd0091429.toInt(),0xff73ceff.toInt(),32f)
         for(j in 0..2){
             stage.put(View(context).apply{background=surface(Color.WHITE)},69,1011+j*13,5,3)
             stage.put(View(context).apply{background=surface(Color.WHITE)},80,1011+j*13,17,3)
         }
         focus(cards[homeIndex])
     }
+
+    private fun harakSettings(focusTag:String?=null){
+        val nav=Harak.chrome(stage,this,"الإعدادات",7)
+        Harak.label(stage,"الإعدادات",348,120,1100,64,44f,true)
+        val baseLine=if(homeTheme=="prayer")"الثيم الأساسي: "+theme else "الثيم: هارك"
+        Harak.label(stage,baseLine,348,192,1100,40,24f,false,Harak.GOLD)
+        val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
+        val active=if(homeTheme=="prayer")1 else 2
+        val themeRows=themes.mapIndexed{i,title->
+            Harak.button(stage,title,348,260+i*72,700,62,26f,primary=i==active){selectAppearance(i)}
+                .apply{tag="harak-theme-$i"}
+        }
+        val updates=Harak.button(stage,"Check for updates",1080,260,520,62,26f){(context as? HomeActivity)?.updater?.check()}.apply{tag="harak-check-updates"}
+        val adhan=Harak.button(stage,if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",1080,340,520,62,26f){
+            val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);themeDialog("harak-adhan-toggle")
+        }.apply{tag="harak-adhan-toggle"}
+        val voice=Harak.button(stage,"صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",1080,420,520,62,26f){AdhanVoicePicker.show(context){themeDialog("harak-adhan-voice")}}.apply{tag="harak-adhan-voice"}
+        val hidden=Harak.button(stage,"الفئات المخفية (${provider.hiddenCount()})",1080,500,520,62,26f){provider.showHiddenCategories()}.apply{tag="harak-hidden-categories"}
+        val vodStyle=Harak.button(stage,"نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",1080,580,520,62,26f){VodBrowseStyles.cycle(context);themeDialog("harak-vod-style")}.apply{tag="harak-vod-style"}
+        val seriesStyle=Harak.button(stage,"نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",1080,660,520,62,26f){SeriesPageStyles.cycle(context);themeDialog("harak-series-style")}.apply{tag="harak-series-style"}
+        val playerBar=Harak.button(stage,PlayerBarStyle.label(context,true),1080,740,520,62,26f){PlayerBarStyle.showPicker(context,true){themeDialog("harak-player-bar")}}.apply{tag="harak-player-bar"}
+        val manage=Harak.button(stage,"إدارة مصدر المشاهدة",1080,820,520,62,26f){provider.loginDialog()}.apply{tag="harak-manage-source"}
+        themeRows.forEachIndexed{i,v->v.nextFocusUpId=themeRows.getOrNull(i-1)?.id?:nav.first().id;v.nextFocusDownId=themeRows.getOrNull(i+1)?.id?:updates.id;v.nextFocusRightId=updates.id;v.nextFocusLeftId=nav.first().id}
+        val tools=listOf(updates,adhan,voice,hidden,vodStyle,seriesStyle,playerBar,manage)
+        tools.forEachIndexed{i,v->v.nextFocusUpId=tools.getOrNull(i-1)?.id?:nav.first().id;v.nextFocusDownId=tools.getOrNull(i+1)?.id?:v.id;v.nextFocusLeftId=themeRows[active].id}
+        focus(stage.findViewWithTag<View>(focusTag)?:themeRows[active])
+    }
     fun openThemes()=themeDialog()
     private fun themeDialog(focusTag:String?=null) {
         page="themes";reset()
         if(theme==Atlas.ID){atlasSettings(focusTag=focusTag);return}
+        if(theme=="harak"){harakSettings(focusTag);return}
         val listX=100
         text("Theme",listX,80,1100,100,56f).apply{gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         val labels=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
@@ -345,6 +376,12 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         focus(stage.findViewWithTag<View>(focusTag)?:if(focusAdhanIndex>=0) (if(focusAdhanIndex==0)adhanToggle else adhanVoices[(focusAdhanIndex-1).coerceIn(0,adhanVoices.lastIndex)]) else if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
     }
     private fun daysLeft()=provider.snapshot?.let{it.expires?.let{_->it.daysLeft(System.currentTimeMillis()).toString()}?:"Unlimited / unknown"}?:"—"
+    private fun expiresText():String? {
+        val snap:ProviderSnapshot=provider.snapshot?:return null
+        if(snap.expires==null)return null
+        val d=snap.daysLeft(System.currentTimeMillis())
+        return if(d==null||d<0)null else "Expires in $d days"
+    }
     fun categories() {
         if(!previewFixtures){if(provider.requireConnection()){page=if(theme==Atlas.ID)"live" else "categories";provider.categories()};return}
         page="categories";drawer=true;fullscreen=false;reset(true)

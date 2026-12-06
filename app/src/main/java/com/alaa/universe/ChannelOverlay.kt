@@ -11,7 +11,8 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
                      private val close:()->Unit,
                      private val atlasLogo:((MediaEntry,ImageView)->Unit)?=null,
                      private val roomy:Boolean=false,
-                     private val bindLogo:((MediaEntry,ImageView)->Unit)?=null):FrameLayout(context) {
+                     private val bindLogo:((MediaEntry,ImageView)->Unit)?=null,
+                     private val themeId:String=""):FrameLayout(context) {
     private val stage=Stage(context).apply{transparent=true}
     private var at=BrowseIndex.positionOf(channels,playing).coerceAtLeast(0)
     private var releasedKey:Int?=null
@@ -19,13 +20,14 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
     private val white=0xfff7f1e7.toInt()
     private val divider=0xff494137.toInt()
     private val atlasPage=if(roomy)7 else 10
-    private val pageSize=if(atlasLogo!=null)atlasPage else 9
+    private val atlasTheme=themeId==Atlas.ID || (themeId.isEmpty() && atlasLogo!=null)
+    private val pageSize=if(atlasTheme)atlasPage else 9
     private var windowStart=(at-4).coerceIn(0,(channels.size-pageSize).coerceAtLeast(0))
     init {addView(stage,LayoutParams(-1,-1));render()}
     private fun render(){
         stage.removeAllViews()
         val logo=atlasLogo
-        if(logo!=null){renderAtlas(logo);return}
+        if(logo!=null && atlasTheme){renderAtlas(logo);return}
         stage.put(View(context).apply{setBackgroundColor(0xee101621.toInt())},0,0,660,1080)
         val back=BackButton.add(stage,accent,close)
         Harak.label(stage,"القنوات",120,24,480,72,32f).setTextColor(accent)
@@ -128,7 +130,7 @@ class ChannelOverlay(context:Context,private val channels:List<MediaEntry>,priva
         at=index
         // Page-aligned windows: stepping inside a page never re-renders.
         if(at<windowStart||at>=windowStart+pageSize)windowStart=(at/pageSize)*pageSize
-        val tag=if(atlasLogo!=null)"atlas-drawer-row-$at" else "channel-drawer-row-$at"
+        val tag=if(atlasTheme)"atlas-drawer-row-$at" else "channel-drawer-row-$at"
         val visible=stage.findViewWithTag<View>(tag)
         if(visible!=null){
             visible.requestFocus()

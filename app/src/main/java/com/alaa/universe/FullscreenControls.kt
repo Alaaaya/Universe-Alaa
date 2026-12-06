@@ -12,7 +12,7 @@ import androidx.media3.common.Player
 
 /** Native TV controls on a transparent design surface. Video remains the only backdrop. */
 class FullscreenControls(
-    context:Context, val session:PlaybackSession, var item:MediaEntry, val accent:Int,
+    context:Context, val session:PlaybackSession, var item:MediaEntry, val accent:Int, val themeId:String="",
     subtitle:String, favorite:Boolean, private val leave:()->Unit,
     private val previous:()->Unit, private val next:()->Unit, var toggleFavorite:()->Boolean,
     var artwork:(ImageView)->Unit
@@ -24,8 +24,8 @@ class FullscreenControls(
     private val buttons=mutableListOf<View>()
     private var attached=false
     val live=item.kind=="live"
-    private val harak=accent==Harak.GOLD
-    private val atlas=accent==Atlas.mint
+    private val harak=themeId=="harak" || (themeId.isEmpty() && accent==Harak.GOLD)
+    private val atlas=themeId==Atlas.ID || (themeId.isEmpty() && accent==Atlas.mint)
     private fun copy(ar:String,en:String)=if(atlas)ar else en
     private fun leadingControl()=pillChannels ?: atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
     private var atlasChannels:Control?=null

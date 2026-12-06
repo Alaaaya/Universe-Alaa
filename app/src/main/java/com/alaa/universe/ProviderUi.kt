@@ -591,7 +591,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 if(atlas)gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
                 val icon=context.getDrawable(if(password)android.R.drawable.ic_lock_lock else android.R.drawable.ic_menu_edit)?.mutate()?.apply{setTint(PremiumDialogs.accent(context));setBounds(0,0,PremiumDialogs.dp(context,18),PremiumDialogs.dp(context,18))}
                 setCompoundDrawablesRelative(icon,null,null,null);compoundDrawablePadding=PremiumDialogs.dp(context,if(phone)8 else 12)
-                background=if(atlas)PremiumDialogs.surface(context,0xff11182a.toInt(),0xff514a3e.toInt()) else PremiumDialogs.focus(context)
+                background=PremiumDialogs.focus(context)
                 setPadding(16,if(phone)4 else 8,16,if(phone)4 else 8);minimumHeight=PremiumDialogs.dp(context,if(phone)38 else 48)
                 importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                 parent.addView(this,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,if(phone)38 else 48)).apply{if(phone)bottomMargin=PremiumDialogs.dp(context,6)})
@@ -624,15 +624,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             xTab.text=(if(!m)"✓  " else "")+"Xtream"
             mTab.text=(if(m)"✓  " else "")+L("M3U URL","رابط M3U")
             xTab.isSelected=!m;mTab.isSelected=m
-            if(atlas){
-                xTab.setTextColor(if(m)0xffe5e9f4.toInt() else 0xff111629.toInt())
-                mTab.setTextColor(if(m)0xff111629.toInt() else 0xffe5e9f4.toInt())
-                xTab.background=PremiumDialogs.surface(context,if(m)0xff1b2541.toInt() else 0xffe9bd70.toInt(),0xffe9bd70.toInt())
-                mTab.background=PremiumDialogs.surface(context,if(m)0xffe9bd70.toInt() else 0xff1b2541.toInt(),0xffe9bd70.toInt())
-            }else{
-                xTab.setTextColor(if(m)Color.WHITE else 0xff090e17.toInt());mTab.setTextColor(if(m)0xff090e17.toInt() else Color.WHITE)
-                xTab.background=PremiumDialogs.focus(context,!m);mTab.background=PremiumDialogs.focus(context,m)
-            }
+            xTab.setTextColor(if(m)Color.WHITE else 0xff090e17.toInt());mTab.setTextColor(if(m)0xff090e17.toInt() else Color.WHITE)
+            xTab.background=PremiumDialogs.focus(context,!m);mTab.background=PremiumDialogs.focus(context,m)
         }
         xTab=PremiumDialogs.button(context,"Xtream",true){select(false)}
         mTab=PremiumDialogs.button(context,L("M3U URL","رابط M3U")){select(true)}
@@ -794,12 +787,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             val width=minOf(PremiumDialogs.dp(context,1360),(metrics.widthPixels*.94f).toInt())
             window.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT)
             window.setBackgroundDrawable(PremiumDialogs.surface(context,0xff111629.toInt(),0xff80683d.toInt()))
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply{
-                setTextColor(0xff111629.toInt());background=PremiumDialogs.surface(context,0xffe9bd70.toInt(),0xffe9bd70.toInt())
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply{
-                setTextColor(0xffe9bd70.toInt());background=PremiumDialogs.surface(context,0xff1b2541.toInt(),0xff6c5833.toInt())
-            }
+            PremiumDialogs.style(dialog)
         }
         if(phone)dialog.window?.let{window->
             val metrics=context.resources.displayMetrics
@@ -826,7 +814,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     fun requireConnection():Boolean {if(snapshot!=null)return true;loginDialog();return false}
     private val harak get()=screen.theme=="harak"
     private val atlas get()=screen.theme==Atlas.ID
-    private fun local(en:String, ar:String)=if(harak||atlas||screen.arabic)ar else en
+    private fun local(en:String, ar:String)=if(harak||atlas||screen.arabic||screen.homeTheme=="prayer")ar else en
     private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;else->0xff518df4.toInt()}
     private fun reset(){
         channelOverlay=null
@@ -845,12 +833,29 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(harak){v.typeface=Harak.font(context);v.setTextColor(Harak.FG);v.gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         stage!!.put(v,x,y,w,h,size);return v
     }
+    private fun posterPlaceholder(e:MediaEntry):android.graphics.drawable.GradientDrawable {
+        val h=Math.abs(e.name.hashCode())
+        val tops=intArrayOf(0xff38306b.toInt(),0xff1a4862.toInt(),0xff5a2a52.toInt(),0xff393368.toInt(),0xff21454c.toInt())
+        val bots=intArrayOf(0xffad7fd2.toInt(),0xff88d3eb.toInt(),0xffef9ebe.toInt(),0xffd3b7ff.toInt(),0xff9ceacb.toInt())
+        return android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(tops[h%tops.size],bots[h%bots.size])
+        ).apply{cornerRadius=16f}
+    }
     private fun artwork(e:MediaEntry,x:Int,y:Int,w:Int,h:Int){
         if(!testMode && !repository.isVisible(e))return
         val uri=runCatching{ProviderRepository.validatedUrl(e.icon,imageHttpAllowed)}.getOrNull()?:return
         val image=ImageView(context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;isFocusable=false;tag="poster-artwork-"+e.id}
         stage!!.put(image,x,y,w,h);pictures.add(image)
-        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString()).diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).fitCenter().override(w,h).timeout(15000).into(image)
+        val fallback=posterPlaceholder(e)
+        image.setImageDrawable(fallback)
+        com.bumptech.glide.Glide.with(context).asBitmap().load(uri.toASCIIString()).placeholder(fallback).error(fallback).diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.RESOURCE).skipMemoryCache(false).fitCenter().override(w,h).timeout(15000).addListener(object:com.bumptech.glide.request.RequestListener<android.graphics.Bitmap>{
+            override fun onLoadFailed(error:com.bumptech.glide.load.engine.GlideException?,model:Any?,target:com.bumptech.glide.request.target.Target<android.graphics.Bitmap>,isFirstResource:Boolean)=false
+            override fun onResourceReady(resource:android.graphics.Bitmap,model:Any,target:com.bumptech.glide.request.target.Target<android.graphics.Bitmap>,dataSource:com.bumptech.glide.load.DataSource,isFirstResource:Boolean):Boolean{
+                stage?.findViewWithTag<View>("atlas-poster-placeholder-"+e.id)?.let{it.visibility=View.GONE}
+                return false
+            }
+        }).into(image)
     }
     private fun bindChannelLogo(e:MediaEntry,image:ImageView) = bindChannelLogo(e,image,accent,64)
     private fun bindChannelLogo(e:MediaEntry,image:ImageView,placeholderTint:Int,decodeSize:Int) {
@@ -906,6 +911,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             setOnClickListener{action()};contentDescription=s
         }
     private fun focus(v:View?){v?.requestFocus()}
+    private fun styledHeader(){BackButton.add(stage!!,accent){screen.back()}}
     private fun header(title:String,atlasAlreadyLeft:Boolean=false){
         BackButton.add(stage!!,accent){screen.back()}
         if(atlas){Atlas.heading(stage!!,title,"أطلس  /  مكتبة المشاهدة",leftFirst=atlasAlreadyLeft);return}
@@ -1765,7 +1771,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
 
     private fun moveHint()=local("↑ ↓ Move   OK Save   BACK Cancel","↑ ↓ انقل العنصر   ·   OK حفظ   ·   رجوع إلغاء")
-    private fun showQuickSearch(){
+    fun showQuickSearch(){
         if(!ensureBrowseIndex()){toast("المكتبة لسا عم تتحمّل");return}
         val all=browseIndex?.all.orEmpty()
         val edit=EditText(context).apply{
@@ -1901,7 +1907,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 } else {
                     val pad=9
                     // Portrait 2:3 (160x240), centered — posters fully visible.
-                    Atlas.poster(s,kind,offset+i,x+49,y+pad,160,240)
+                    Atlas.poster(s,kind,offset+i,x+49,y+pad,160,240).apply{tag="atlas-poster-placeholder-"+e.id}
                     artwork(e,x+49,y+pad,160,240)
                     Atlas.label(s,e.name,x+16,y+265,w-32,52,28f,Atlas.fg,true,right=false).apply{
                         maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -2008,8 +2014,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             if(metadata.isNotBlank())text(metadata,if(atlas)75 else if(harak)650 else 720,if(atlas)704 else 630,1100,44,25f)
             val point=progressStore().read()?.takeIf{it.kind=="movie" && it.id==e.id}
             val playLabel=if(point!=null)local("Resume · ${PlaybackProgressStore.formatTime(point.positionMs)}","متابعة المشاهدة · ${PlaybackProgressStore.formatTime(point.positionMs)}") else local("Play Movie","شاهد الآن")
-            val play=button(playLabel,if(atlas)75 else if(harak)650 else 720,if(harak)670 else 800,if(point!=null&&atlas)470 else 480,90){playChecked(e,point?.positionMs?:0L);fullscreen()}
-            if(harak)play.background=Harak.gold()
+            val play=if(harak) Harak.button(stage!!,playLabel,650,670,480,90,26f,primary=true){playChecked(e,point?.positionMs?:0L);fullscreen()}
+                  else button(playLabel,if(atlas)75 else 720,800,if(point!=null&&atlas)470 else 480,90){playChecked(e,point?.positionMs?:0L);fullscreen()}
             val start=if(point!=null&&atlas)button("ابدأ من البداية",560,800,335,90){playChecked(e,0L);fullscreen()} else null
             val fav=button(if(harak||atlas){if(identity(e) in favorites)"إزالة من المفضلة" else "إضافة إلى المفضلة"}else if(identity(e) in favorites)"Remove Favorite" else "Add Favorite",if(atlas&&point!=null)920 else if(atlas)585 else if(harak)1160 else 1230,if(harak)670 else 800,if(atlas&&point!=null)450 else 570,90){if(!favorites.add(identity(e)))favorites.remove(identity(e));saveState();detail(false)}
             play.nextFocusRightId=start?.id?:fav.id;start?.nextFocusLeftId=play.id;start?.nextFocusRightId=fav.id;fav.nextFocusLeftId=start?.id?:play.id;focus(play)
@@ -2153,7 +2159,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         if (n <= 0) "بلا موسم محدد" else SeriesPageStyles.arWord("الموسم", n)
 
     private fun styledMeta(entry: MediaEntry, season: Int, count: Int): String {
-        val parts = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
+        val parts = mutableListOf<String>().apply{ VodBrowseStyles.badgeFor(entry)?.let{add(SeriesPageStyles.lri(it))} }
         entry.releaseYear?.let { parts += SeriesPageStyles.arDigits(it) }
         parts += styledSeasonLabel(season)
         parts += SeriesPageStyles.arDigits(count) + " حلقة"
@@ -2384,7 +2390,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     // ---- 1) Cinematic ----------------------------------------------------------
     private fun renderStyledCinematic(data: StyledSeries?, name: String) {
         styledBg(0xff3B2A6B.toInt(), 0xff07070C.toInt())
-        header("", atlasAlreadyLeft = true)
+        styledHeader()
         if (data == null || data.seasons.isEmpty()) {
             sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
             focus(stage!!.findViewWithTag<View>("universe-back")); return
@@ -2393,7 +2399,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         // Right half: label, huge title, meta pills, description, buttons.
         sText("مسلسل · " + styledSeasonLabel(season), 960, 150, 900, 48, 28f, violet, right = true)
         sText(name, 960, 200, 900, 130, 84f, Color.WHITE, lines = 1, right = true, bold = true)
-        val pillItems = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
+        val pillItems = mutableListOf<String>().apply{ VodBrowseStyles.badgeFor(data.entry)?.let{add(SeriesPageStyles.lri(it))} }
         data.entry.releaseYear?.let { pillItems += SeriesPageStyles.arDigits(it) }
         pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
         sPills(pillItems, 1860, 345, 46, 24f, violet, 0xFFe8e2ff.toInt())
@@ -2457,7 +2463,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     // ---- 2) Tiles --------------------------------------------------------------
     private fun renderStyledTiles(data: StyledSeries?, name: String) {
         styledBg(0xff0D1B3D.toInt(), 0xff05070F.toInt())
-        header("", atlasAlreadyLeft = true)
+        styledHeader()
         if (data == null || data.seasons.isEmpty()) {
             sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
             focus(stage!!.findViewWithTag<View>("universe-back")); return
@@ -2465,7 +2471,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val blue = 0xff518DF4.toInt()
         styledPoster(data.entry, 1620, 88, 250, 342, 0xff2E62C9.toInt(), 0xff12264F.toInt())
         sText(name, 1060, 60, 540, 100, 60f, Color.WHITE, lines = 1, right = true, bold = true)
-        val pillItems = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
+        val pillItems = mutableListOf<String>().apply{ VodBrowseStyles.badgeFor(data.entry)?.let{add(SeriesPageStyles.lri(it))} }
         data.entry.releaseYear?.let { pillItems += SeriesPageStyles.arDigits(it) }
         pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
         sPills(pillItems, 1590, 195, 48, 24f, 0x88518DF4.toInt(), 0xffcfe4ff.toInt())
@@ -2518,14 +2524,14 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         if (resume != null) { resume.nextFocusDownId = autoplay.id; resume.nextFocusLeftId = autoplay.id; resume.nextFocusRightId = autoplay.id }
         autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: autoplay.id
-        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xffa9bfd9.toInt())
+        sText("${data.all.size} حلقة", 60, 1018, 400, 30, 22f, 0xffa9bfd9.toInt())
         styledInitialFocus(data, resume, eps, chips)
     }
 
     // ---- 3) Side rail ----------------------------------------------------------
     private fun renderStyledSideRail(data: StyledSeries?, name: String) {
         styledBg(0xff141419.toInt(), 0xff0A0A0D.toInt())
-        header("", atlasAlreadyLeft = true)
+        styledHeader()
         if (data == null || data.seasons.isEmpty()) {
             sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
             focus(stage!!.findViewWithTag<View>("universe-back")); return
@@ -2620,14 +2626,14 @@ class ProviderUi(private val screen:UniverseScreen) {
         resume?.nextFocusLeftId = autoplay.id; resume?.nextFocusRightId = autoplay.id
         autoplay.nextFocusDownId = eps.firstOrNull()?.id ?: autoplay.id
         autoplay.nextFocusLeftId = resume?.id ?: autoplay.id; autoplay.nextFocusRightId = resume?.id ?: autoplay.id
-        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xFFc9c4d6.toInt())
+        sText("${data.all.size} حلقة", 60, 1018, 400, 30, 22f, 0xFFc9c4d6.toInt())
         styledInitialFocus(data, resume, eps, railSeasons)
     }
 
     // ---- 4) Gold luxury --------------------------------------------------------
     private fun renderStyledGold(data: StyledSeries?, name: String) {
         styledBg(0xff0C0A07.toInt(), 0xff0C0A07.toInt())
-        header("", atlasAlreadyLeft = true)
+        styledHeader()
         if (data == null || data.seasons.isEmpty()) {
             sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
             focus(stage!!.findViewWithTag<View>("universe-back")); return
@@ -2700,7 +2706,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: eps.firstOrNull()?.id ?: autoplay.id
         autoplay.nextFocusRightId = chips.firstOrNull()?.id ?: autoplay.id
-        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, beige)
+        sText("${data.all.size} حلقة", 60, 1018, 400, 30, 22f, beige)
         // Initial focus: resume if progress, else episode 1.
         val target = styledFocusTag?.let { stage!!.findViewWithTag<View>(it) }
         styledFocusTag = null
@@ -2758,7 +2764,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val subtitle=fullscreenSubtitle(item)
         val favoriteItem=selected?.takeIf{it.kind=="series" && item.kind=="episode"}?:item
         fullscreenFavoriteItem=favoriteItem
-        val controls=FullscreenControls(context,playback,item,accent,subtitle,identity(favoriteItem) in favorites,
+        val controls=FullscreenControls(context,playback,item,accent,screen.theme,subtitle,identity(favoriteItem) in favorites,
             leave={screen.back()},previous={skipFullscreen(-1)},next={skipFullscreen(1)},
             toggleFavorite={
                 val target=fullscreenFavoriteItem?:favoriteItem
@@ -2811,7 +2817,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             closeChannelList();selected=entry;playChecked(entry);recents.add(identity(entry));saveState()
             if(!refreshFullscreen())fullscreen();fullscreenControls?.conceal()
         },{closeChannelList()},atlasLogo=if(atlas) { e,image -> bindAtlasChannelLogo(e,image,0xffe9bd70.toInt(),80) } else null,
-            roomy=atlas&&DrawerAppearance.roomy(context),bindLogo={ e,image -> bindChannelLogo(e,image,accent,64) })
+            roomy=atlas&&DrawerAppearance.roomy(context),bindLogo={ e,image -> bindChannelLogo(e,image,accent,64) },themeId=screen.theme)
         channelOverlay=overlay
         stage!!.put(overlay,0,0,1920,1080)
     }

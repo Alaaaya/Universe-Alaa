@@ -100,8 +100,9 @@ internal object Atlas {
         s.put(image,if(mirrorScene)x+w-size-14 else x+14,y+(h-size)/2,size,size)
         return image
     }
-    fun poster(s:Stage,kind:String,index:Int,x:Int,y:Int,w:Int,h:Int){
-        s.put(Poster(s.context,index,kind=="series"),x,y,w,h)
+    fun poster(s:Stage,kind:String,index:Int,x:Int,y:Int,w:Int,h:Int):View{
+        val v=Poster(s.context,index,kind=="series")
+        return s.put(v,x,y,w,h)
     }
     private class Poster(context:Context,index:Int,private val series:Boolean):View(context){
         private val p=Paint(Paint.ANTI_ALIAS_FLAG)
