@@ -280,7 +280,7 @@ class AtlasThemeTest {
         key(a,KeyEvent.KEYCODE_DPAD_CENTER)
         val qualityDialog=org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(qualityDialog);assertTrue(qualityDialog.isShowing)
-        assertTrue(views(qualityDialog.window!!.decorView).filterIsInstance<TextView>().any{it.text.toString()=="Quality"})
+        assertTrue(views(qualityDialog.window!!.decorView).filterIsInstance<TextView>().any{it.text.toString()=="الجودة" // atlas menus are Arabic (Step 5)})
         qualityDialog.dismiss();layout(s)
         quality.requestFocus();key(a,KeyEvent.KEYCODE_DPAD_RIGHT)
         key(a,KeyEvent.KEYCODE_DPAD_CENTER);layout(s)

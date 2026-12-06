@@ -138,7 +138,7 @@ class SeriesPageStylesTest {
         }
     }
 
-    @Test fun titlesEllipsizeAndDigitsAreArabicIndic() {
+    @Test fun titlesEllipsizeAndDigitsAreLatin() {
         for (style in listOf("cinematic", "tiles", "siderail", "gold")) {
             scenario(style, progress = false) { _, s, p ->
                 callPrivate(p, "renderEpisodes")
@@ -146,8 +146,8 @@ class SeriesPageStylesTest {
                 assertTrue("$style ellipsize", detail.all {
                     it.ellipsize == android.text.TextUtils.TruncateAt.END
                 })
-                assertTrue("$style arabic-indic digits", allTexts(s).any { text ->
-                    text.text.any { it in '٠'..'٩' }
+                assertTrue("$style latin digits", allTexts(s).any { text ->
+                    text.text.any { it in '0'..'9' }
                 })
             }
         }

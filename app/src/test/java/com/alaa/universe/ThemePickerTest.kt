@@ -52,7 +52,7 @@ class ThemePickerTest {
             val first=s.findViewWithTag<View>("modern-home-0")
             val next=s.findViewWithTag<View>("modern-home-1")
             val below=s.findViewWithTag<View>("modern-home-3")
-            assertEquals(next.id,if(rtl)first.nextFocusLeftId else first.nextFocusRightId)
+            assertEquals(next.id,first.nextFocusRightId) // LTR is decided: the arabic flag no longer mirrors links
             assertEquals(below.id,first.nextFocusDownId)
             assertEquals(first.id,below.nextFocusUpId)
         }
@@ -63,8 +63,8 @@ class ThemePickerTest {
                 prefs.edit().clear().putString("theme",source).putString("home","classic").commit()
                 val s=UniverseScreen(context)
                 s.openThemes()
-                val options=rows(s).filter{it.text.toString() in if(source==Atlas.ID)atlas else classic}
-                assertEquals(if(source==Atlas.ID)atlas else classic,options.map{it.text.toString()})
+                val options=rows(s).filter{it.text.toString() in if(source==Atlas.ID||source=="harak")atlas else classic} // harak settings uses the Arabic list
+                assertEquals(if(source==Atlas.ID||source=="harak")atlas else classic,options.map{it.text.toString()})
                 assertFalse(views(s).filterIsInstance<TextView>().any{it.text.toString() in listOf("Red","Gold","Blue","أحمر","ذهبي","أزرق")})
                 assertTrue(options[i].performClick())
                 assertEquals(if(i==1)source else listOf("royal","","harak",Atlas.ID,"graphite","aurora")[i],s.theme)

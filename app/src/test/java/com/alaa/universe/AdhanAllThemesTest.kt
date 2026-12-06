@@ -127,10 +127,11 @@ class AdhanAllThemesTest {
                     assertNotNull(after)
                     assertTrue(after!!.text.toString().contains("✓"))
                 } else {
-                    val toggle=s.findViewWithTag<TextView>("theme-adhan-toggle")
+                    val prefix=if(c.theme=="harak")"harak-"else"theme-" // harak settings tags use the harak- prefix
+                    val toggle=s.findViewWithTag<TextView>(prefix+"adhan-toggle")
                     assertNotNull("toggle in ${c.name}",toggle)
                     assertTrue(toggle!!.text.toString().contains("تفعيل أذان الصلاة"))
-                    val voiceBtn=s.findViewWithTag<TextView>("theme-adhan-voice")
+                    val voiceBtn=s.findViewWithTag<TextView>(prefix+"adhan-voice")
                     assertNotNull("voice button in ${c.name}",voiceBtn)
                     assertTrue("default label in ${c.name}: ${voiceBtn!!.text}",voiceBtn.text.toString().contains(AdhanVoices.ALL[0].label))
                     voiceBtn.performClick()
@@ -149,7 +150,7 @@ class AdhanAllThemesTest {
                     // Dialog dismisses and the settings rebuild shows the new label.
                     assertFalse("dialog dismissed in ${c.name}",dialog.isShowing)
                     layout(s)
-                    val updated=s.findViewWithTag<TextView>("theme-adhan-voice")
+                    val updated=s.findViewWithTag<TextView>(prefix+"adhan-voice")
                     assertNotNull("updated voice button in ${c.name}",updated)
                     assertTrue("updated label in ${c.name}: ${updated!!.text}",updated.text.toString().contains(AdhanVoices.ALL[target].label))
                 }

@@ -105,7 +105,7 @@ class VodBrowseStylesTest {
                 val cards = (0..9).mapNotNull { s.findViewWithTag<View>("vod-card-m${it+1}") }
                 assertTrue("$style movie cards", cards.size >= 8)
                 assertTrue("$style no leaked prefix", allTexts(s).none { it.text.toString().contains("8K - ") })
-                assertTrue("$style arabic-indic count", allTexts(s).any { it.text.any { c -> c in '٠'..'٩' } })
+                assertTrue("$style latin count", allTexts(s).any { it.text.any { c -> c in '0'..'9' } })
             }
             scenario(style, kind = "series") { _, s, p ->
                 val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
