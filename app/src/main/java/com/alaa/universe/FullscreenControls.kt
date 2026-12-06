@@ -201,26 +201,27 @@ class FullscreenControls(
         stage.put(View(context).apply{
             background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=42f}
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        },1382,922,84,84)
-        stage.place(image,1388,928,72,72);image.bringToFront()
+        },454,922,84,84)
+        stage.place(image,460,928,72,72);image.bringToFront()
         // Info block: name + red live pill, then quality / on-air / clock.
-        pillName=label(" ",1053,922,309,44,30f).apply{
+        pillName=label(" ",556,922,309,44,30f).apply{
             setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-name"
             gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
         }
-        pillMeta=label(" ",932,974,430,34,20f).apply{
+        pillMeta=label(" ",556,974,444,34,20f).apply{
             setTextColor(0xffb9b9c9.toInt());tag="pill-player-meta"
-            textDirection=View.TEXT_DIRECTION_RTL
+            textDirection=View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment=View.TEXT_ALIGNMENT_VIEW_START
             gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
         }
-        label("● مباشر",963,926,80,36,20f).apply{
+        label("● مباشر",870,926,80,36,20f).apply{
             gravity=Gravity.CENTER;background=rounded(0xffe5392f.toInt(),18f)
             setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-live"
         }
         pillName?.text=item.name.trim()
         pillMeta?.text=pillMetaText()
         // Thin vertical divider between info and the action buttons.
-        stage.put(View(context).apply{background=rounded(0x33ffffff,1f);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},911,932,2,64)
+        stage.put(View(context).apply{background=rounded(0x33ffffff,1f);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},1010,932,2,64)
         val channels=control("القنوات","channels",817,926,76){openChannels?.invoke()}
         channels.tag="pill-player-channels"
         val subs=buttons.filterIsInstance<Control>().first{it.icon=="subs"}
@@ -233,13 +234,13 @@ class FullscreenControls(
             subs to "الترجمة",
             gear to "الإعدادات"
         )
-        val xs=listOf(817,727,637,547,457)
+        val xs=listOf(1030,1120,1210,1300,1390)
         row.forEachIndexed { i,(b,_) ->
             b.pillStyle=true
             b.visibility=View.VISIBLE;b.isFocusable=true;b.isFocusableInTouchMode=true;b.isEnabled=true
             stage.place(b,xs[i],926,76,76);b.bringToFront()
-            b.nextFocusLeftId=row.getOrNull(i+1)?.first?.id?:b.id
-            b.nextFocusRightId=row.getOrNull(i-1)?.first?.id?:b.id
+            b.nextFocusLeftId=row.getOrNull(i-1)?.first?.id?:b.id
+            b.nextFocusRightId=row.getOrNull(i+1)?.first?.id?:b.id
             b.nextFocusUpId=b.id;b.nextFocusDownId=b.id
         }
         // Toggle wiring matches the current bar; subtitles are dimmed when the stream has none.

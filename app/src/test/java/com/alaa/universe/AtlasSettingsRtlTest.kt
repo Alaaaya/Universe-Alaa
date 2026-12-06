@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 @Config(sdk=[28],qualifiers="w1920dp-h1080dp-land-television-mdpi")
 class AtlasSettingsRtlTest {
     private fun views(v:View):List<View> = listOf(v) + if(v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-    @Test fun settingsArabicIsRightAlignedAndFocusLinksRemainDirectional() {
+    @Test fun settingsArabicIsLeftAlignedAndFocusLinksRemainDirectional() {
         val controller=Robolectric.buildActivity(HomeActivity::class.java).create().start().resume().visible()
         val screen=controller.get().screen
         screen.provider.testMode=true;screen.theme=Atlas.ID;screen.homeTheme="classic";screen.openThemes()
@@ -23,7 +23,7 @@ class AtlasSettingsRtlTest {
         val texts=views(screen).filterIsInstance<TextView>()
         val arabic=texts.filter{ t->t.text.any{it in '\u0600'..'\u06ff'} }
         assertTrue(arabic.size>=9)
-        arabic.forEach{assertEquals("alignment of ${it.text}",Gravity.RIGHT,it.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)}
+        arabic.forEach{assertEquals("alignment of ${it.text}",Gravity.LEFT,it.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)}
         val red=texts.first{it.isClickable && it.text.toString()=="أزرق ملكي"}
         val gold=texts.first{it.isClickable && it.text.toString()=="صلاة الغروب"}
         val tool=texts.first{it.isClickable && it.text.toString()=="إدارة مصدر المشاهدة"}

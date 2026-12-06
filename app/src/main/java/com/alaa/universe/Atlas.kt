@@ -26,9 +26,9 @@ internal object Atlas {
     private val pressed = intArrayOf(android.R.attr.state_pressed)
     private val normal = intArrayOf()
     const val TOP = 215
-    const val CATEGORY_X = 1480
+    const val CATEGORY_X = 54
     const val CATEGORY_W = 386
-    const val LIVE_X = 935
+    const val LIVE_X = 463
     const val LIVE_W = 522
     const val CAT_PAGE = 9
     const val LIVE_PAGE = 10
@@ -50,8 +50,8 @@ internal object Atlas {
         label(s,title,x,y,w,h,22f,color,true).apply {gravity=Gravity.CENTER;background=shape(bg,16f);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
     }
     fun section(s:Stage,title:String,x:Int,y:Int,w:Int,h:Int=37) {
-        label(s,title,x,y,w-20,h,28f,fg,true)
-        block(s,x+w-5,y+(h-20)/2,5,20,mint,2f)
+        label(s,title,x+12,y,w-20,h,28f,fg,true,false)
+        block(s,x,y+(h-20)/2,5,20,mint,2f)
     }
     fun label(s:Stage, value:String, x:Int,y:Int,w:Int,h:Int,size:Float,
               color:Int=fg, bold:Boolean=false, right:Boolean=true):TextView {
@@ -63,8 +63,8 @@ internal object Atlas {
         }
         s.put(v,x,y,w,h,size);return v
     }
-    fun row(s:Stage,title:String,x:Int,y:Int,w:Int,h:Int,size:Float=29f,selected:Boolean=false,
-            action:()->Unit):TextView = label(s,title,x,y,w,h,size).apply {
+    fun row(s:Stage,title:String,x:Int,y:Int,w:Int,h:Int,size:Float=29f,selected:Boolean=false,leftText:Boolean=false,
+            action:()->Unit):TextView = label(s,title,x,y,w,h,size,right=!leftText).apply {
         background=StateListDrawable().apply {
             addState(focused,shape(0xffeddaff.toInt(),18f,0xffae82ec.toInt(),2));addState(pressed,shape(mint));addState(normal,shape(if(selected)selectedColor else tile,18f,if(selected)0xff9167bf.toInt() else line))
         }
@@ -75,7 +75,7 @@ internal object Atlas {
         contentDescription=title;setOnClickListener{action()}
     }
     /** Decorations stay out of focus and touch routing; the enclosing row is the only control. */
-    fun channelBadge(s:Stage,row:TextView,entry:MediaEntry,x:Int,y:Int,w:Int,h:Int,startInset:Int=20,mirrorScene:Boolean=true):ImageView {
+    fun channelBadge(s:Stage,row:TextView,entry:MediaEntry,x:Int,y:Int,w:Int,h:Int,startInset:Int=20,mirrorScene:Boolean=false):ImageView {
         val size=44
         row.gravity=Gravity.CENTER_VERTICAL or if(mirrorScene)Gravity.RIGHT else Gravity.LEFT
         row.addOnLayoutChangeListener { v,_,t,_,b,_,ot,_,ob ->
@@ -122,18 +122,11 @@ internal object Atlas {
         }
     }
     fun heading(s:Stage,title:String,subtitle:String,leftFirst:Boolean=false) {
-        if(leftFirst){
-            chip(s,"ATLAS",1653,47,140,43)
-            label(s,"UNIVERSE",1373,44,256,49,30f,fg,true)
-            label(s,title,130,28,930,86,63f,fg,true,false)
-            label(s,subtitle,130,111,1060,37,26f,muted,right=false)
-            block(s,54,158,1812,2,line)
-            return
-        }
-        chip(s,"ATLAS",127,47,140,43)
-        label(s,"UNIVERSE",291,44,256,49,30f,fg,true,false)
-        label(s,title,860,28,1006,86,63f,fg,true).tag="atlas-heading"
-        label(s,subtitle,730,111,1136,37,26f,muted).tag="atlas-heading"
+        // Physical LTR layout: title block left, brand right.
+        chip(s,"ATLAS",1653,47,140,43)
+        label(s,"UNIVERSE",1373,44,256,49,30f,fg,true).tag="atlas-heading"
+        label(s,title,130,28,930,86,63f,fg,true,false).tag="atlas-heading"
+        label(s,subtitle,130,111,1060,37,26f,muted,right=false).tag="atlas-heading"
         block(s,54,158,1812,2,line)
     }
     fun vertical(rows:List<View>) = rows.forEachIndexed { i,v ->
@@ -143,30 +136,30 @@ internal object Atlas {
     fun home(screen:UniverseScreen,s:Stage,index:Int,go:(Int)->Unit) {
         heading(s,"الرئيسية", "تجربة أطلس  /  مساحة مشاهدتك")
         s.put(ImageView(s.context).apply {
-            setImageResource(R.drawable.atlas_orbit);scaleType=ImageView.ScaleType.FIT_XY;scaleX=-1f
+            setImageResource(R.drawable.atlas_orbit);scaleType=ImageView.ScaleType.FIT_XY
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        },54,205,1074,791)
-        chip(s,"ATLAS  /  01",101,247,180,43)
-        label(s,"أطلس",504,331,556,113,103f,fg,true)
-        label(s,"عالمك على شاشة واحدة",446,465,615,68,43f,fg,true)
-        label(s,"بث مباشر  ·  أفلام  ·  مسلسلات",438,546,622,48,30f,muted)
-        block(s,86,828,1010,128,0xff13182b.toInt(),24f,line)
-        icon(s,R.drawable.ic_server,1031,864,36)
-        label(s,"مصدر المشاهدة",139,846,861,37,24f,mint,true)
-        label(s,screen.provider.snapshot?.name ?: "لا يوجد مصدر متصل",139,890,861,45,31f,fg,true)
-        section(s,"استكشف",1170,206,696,56)
+        },792,205,1074,791)
+        chip(s,"ATLAS  /  01",1639,247,180,43)
+        label(s,"أطلس",860,331,556,113,103f,fg,true,right=false)
+        label(s,"عالمك على شاشة واحدة",859,465,615,68,43f,fg,true,right=false)
+        label(s,"بث مباشر  ·  أفلام  ·  مسلسلات",860,546,622,48,30f,muted,right=false)
+        block(s,824,828,1010,128,0xff13182b.toInt(),24f,line)
+        icon(s,R.drawable.ic_server,853,864,36)
+        label(s,"مصدر المشاهدة",920,846,861,37,24f,mint,true,right=false)
+        label(s,screen.provider.snapshot?.name ?: "لا يوجد مصدر متصل",920,890,861,45,31f,fg,true,right=false)
+        section(s,"استكشف",54,206,696,56)
         val titles=listOf("البث المباشر","الأفلام","المسلسلات","الإعدادات","تغيير المصدر","تحديث المكتبة")
         val icons=listOf(R.drawable.ic_live_tv,R.drawable.ic_movie,R.drawable.ic_video_library,R.drawable.ic_settings,R.drawable.ic_server,R.drawable.ic_refresh)
         val rows=titles.mapIndexed { i,n ->
             val y=280+i*117
-            val v=row(s,n,1170,y,696,97,38f){go(i)}
+            val v=row(s,n,54,y,696,97,38f,leftText=true){go(i)}
             val iv=ImageView(s.context).apply {setImageResource(icons[i]);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
-            s.put(iv,1801,y+28,40,40)
-            v.addOnLayoutChangeListener { view,_,t,_,b,_,ot,_,ob -> if(b-t!=ob-ot)view.setPadding((b-t)*94/97,0,(b-t)/4,0) }
+            s.put(iv,79,y+28,40,40)
+            v.addOnLayoutChangeListener { view,_,t,_,b,_,ot,_,ob -> if(b-t!=ob-ot)view.setPadding((b-t)/4,0,(b-t)*94/97,0) }
             iv.setColorFilter(if(v.hasFocus())ink else mint)
             v.setOnFocusChangeListener{_,f->iv.setColorFilter(if(f)ink else mint)}
             v
         }
-        vertical(rows);s.mirrorAtlasScene();rows[index.coerceIn(rows.indices)].requestFocus()
+        vertical(rows);rows[index.coerceIn(rows.indices)].requestFocus()
     }
 }

@@ -14,7 +14,7 @@ import android.widget.*
 object PremiumDialogs {
     fun accent(c:Context):Int=when(c.getSharedPreferences("appearance",0).getString("theme",if(c.packageName.endsWith(".atlaspreview")) Atlas.ID else "harak")){
         "harak"->Harak.GOLD;Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt()
-        "gold"->0xffd8b602.toInt();"blue","royal"->0xff518df4.toInt();else->0xffed3446.toInt()
+        "royal"->0xff518df4.toInt();else->0xffed3446.toInt()
     }
     fun dp(c:Context,n:Int)=(n*c.resources.displayMetrics.density).toInt()
     fun surface(c:Context,color:Int,stroke:Int=0x334f6077):GradientDrawable=GradientDrawable().apply{
@@ -59,6 +59,7 @@ object PremiumDialogs {
             if(v is TextView){
                 if(v !is EditText && v !is Button)v.setTextColor(0xffe9edf6.toInt());v.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
                 v.textDirection=View.TEXT_DIRECTION_FIRST_STRONG
+                v.textAlignment=View.TEXT_ALIGNMENT_VIEW_START
                 if(v !is EditText && v !is Button && v !is CheckBox)v.setLineSpacing(dp(c,2).toFloat(),1f)
             }
             if(v is ListView){v.selector=focus(c);v.divider=null;v.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8))}

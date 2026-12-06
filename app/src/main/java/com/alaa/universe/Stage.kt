@@ -10,7 +10,7 @@ import android.widget.TextView
 /** Coordinates are a 1920x1080 design surface; children remain native Android focus targets. */
 class Stage(context: Context): ViewGroup(context) {
     data class Slot(val x:Int,val y:Int,val w:Int,val h:Int,val font:Float?)
-    var theme="red"
+    var theme="royal"
     var waves=false
     var transparent=false
     var swipe:((Float,Float,Float,Float)->Unit)?=null
@@ -82,7 +82,6 @@ class Stage(context: Context): ViewGroup(context) {
         if(transparent)return
         if(theme==Atlas.ID){c.drawColor(Atlas.ink);return}
         if(theme=="harak"){c.drawColor(Harak.INK);return}
-        if(theme=="red"){c.drawColor(Color.BLACK);return}
         val key="$theme:$waves"
         var bitmap=cacheBitmap
         if(bitmap==null || cacheKey!=key || bitmap.isRecycled){
@@ -94,7 +93,7 @@ class Stage(context: Context): ViewGroup(context) {
         c.drawColor(sceneBase(theme))
         c.drawBitmap(bitmap,null,RectF((width-dw)/2,(height-dh)/2,(width+dw)/2,(height+dh)/2),backgroundPaint)
     }
-    private fun sceneBase(theme:String)=when(theme){"graphite"->0xff0d1620.toInt();"aurora"->0xff121024.toInt();"gold"->0xff100f0a.toInt();"royal"->0xff061d55.toInt();else->0xff020b18.toInt()}
+    private fun sceneBase(theme:String)=when(theme){"graphite"->0xff0d1620.toInt();"aurora"->0xff121024.toInt();"royal"->0xff061d55.toInt();else->0xff020b18.toInt()}
     private fun renderBackground(theme:String,waves:Boolean):Bitmap {
         val bitmap=Bitmap.createBitmap(960,540,Bitmap.Config.RGB_565)
         val canvas=Canvas(bitmap)
@@ -102,16 +101,16 @@ class Stage(context: Context): ViewGroup(context) {
         val p=Paint(Paint.ANTI_ALIAS_FLAG)
         val base=sceneBase(theme)
         canvas.drawColor(base)
-        val center=when(theme){"graphite"->0xff233546.toInt();"aurora"->0xff432b63.toInt();"gold"->0xff332e17.toInt();"royal"->0xff073d85.toInt();else->0xff0a2442.toInt()}
+        val center=when(theme){"graphite"->0xff233546.toInt();"aurora"->0xff432b63.toInt();"royal"->0xff073d85.toInt();else->0xff0a2442.toInt()}
         p.shader=RadialGradient(1920*.50f,1080*.35f,1920*.63f,intArrayOf(center,base),null,Shader.TileMode.CLAMP)
         canvas.drawRect(0f,0f,1920f,1080f,p);p.shader=null
         if(!waves) {
             p.style=Paint.Style.STROKE;p.strokeWidth=18f
-            for(i in 0..12){p.color=if(theme=="gold")0x103f3718 else 0x08477db7;canvas.drawOval(960f-180-i*90,370f-120-i*63,960f+180+i*90,370f+120+i*63,p)}
+            for(i in 0..12){p.color=0x08477db7;canvas.drawOval(960f-180-i*90,370f-120-i*63,960f+180+i*90,370f+120+i*63,p)}
         } else {
             p.style=Paint.Style.STROKE
             for(i in 0..40) {
-                p.strokeWidth=2f;p.color=if(theme=="gold")0x305b4c18 else 0x254d9edc
+                p.strokeWidth=2f;p.color=0x254d9edc
                 val path=Path().apply{moveTo(-100f,400f+i*8);cubicTo(450f,1350f+i*3,1150f,420f+i*9,2050f,1050f+i*3)}
                 canvas.drawPath(path,p)
             }

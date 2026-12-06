@@ -307,6 +307,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var seasonOffset=0
     private var nextSeasonFocus:Int?=null
     private var nextEpisodeFocus:Int?=null
+    internal var harakNavRows:List<View> = emptyList()
     private var detailGeneration=0
     private var episodeOffset=0
     private var full=false
@@ -826,7 +827,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private val harak get()=screen.theme=="harak"
     private val atlas get()=screen.theme==Atlas.ID
     private fun local(en:String, ar:String)=if(harak||atlas||screen.arabic)ar else en
-    private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;"red"->0xffe50914.toInt();"gold"->0xffd8b602.toInt();else->0xff518df4.toInt()}
+    private val accent get()=when(screen.theme){Atlas.ID->Atlas.mint;"graphite"->0xff7fe7ff.toInt();"aurora"->0xffd3b5ff.toInt();"harak"->Harak.GOLD;else->0xff518df4.toInt()}
     private fun reset(){
         channelOverlay=null
         fullscreenControls=null
@@ -840,7 +841,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
     private fun text(s:String,x:Int,y:Int,w:Int,h:Int,size:Float=28f):TextView{
         if(atlas)return Atlas.label(stage!!,s,x,y,w,h,size,right=false)
-        val v=TextView(context).apply{text=s;setTextColor(Color.WHITE);gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}
+        val v=TextView(context).apply{text=s;setTextColor(Color.WHITE);gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL;textAlignment=View.TEXT_ALIGNMENT_VIEW_START;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;includeFontPadding=false;layoutDirection=View.LAYOUT_DIRECTION_LTR;textDirection=View.TEXT_DIRECTION_FIRST_STRONG}
         if(harak){v.typeface=Harak.font(context);v.setTextColor(Harak.FG);v.gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         stage!!.put(v,x,y,w,h,size);return v
     }
@@ -908,7 +909,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun header(title:String,atlasAlreadyLeft:Boolean=false){
         BackButton.add(stage!!,accent){screen.back()}
         if(atlas){Atlas.heading(stage!!,title,"أطلس  /  مكتبة المشاهدة",leftFirst=atlasAlreadyLeft);return}
-        if(harak){Harak.chrome(stage!!,screen,title,when(mode){"live"->1;"movie"->2;else->3});return}
+        if(harak){harakNavRows=Harak.chrome(stage!!,screen,title,when(mode){"live"->1;"movie"->2;else->3});return}
         text("universe-Alaa",120,30,550,75,42f).setTextColor(accent)
         text(title,800,30,1072,75,43f)
     }
@@ -987,7 +988,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         return browseLists[key].orEmpty()
     }
     fun categories(){
-        playback.stop();full=false;mode="live";category="";offset=0;catOffset=0
+        playback.stop();full=false;mode="live";category="";offset=0
         browse("live",!atlas&&!screen.modern)
     }
     private fun loadOpenedCategory(c:MediaCategory){
@@ -1044,7 +1045,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             text(snapshot?.name.orEmpty(),1070,410,760,90,46f)
             text(if(moving!=null)moveHint() else local("Choose a category to watch","اختر فئة للمشاهدة"),1070,520,800,65)
             text(local("Hold OK for category options","اضغط مطوّلاً على OK لخيارات الفئة"),1070,620,760,65)
-            focus(nextCatFocus?.let{catRows.getOrNull(it)}?:previousFocus?.let{stage!!.findViewWithTag<View>(it)}?:catRows.firstOrNull());nextCatFocus=null;return
+            val selectedRowIdx=BrowseIndex.page(cats,catOffset,categoryPage).indexOfFirst{c->c.id==category}
+            focus(nextCatFocus?.let{catRows.getOrNull(it)}?:previousFocus?.let{stage!!.findViewWithTag<View>(it)}?:catRows.getOrNull(if(selectedRowIdx>=0)selectedRowIdx else 0)?:catRows.firstOrNull());nextCatFocus=null;return
         }
         currentList=entries();if(currentList.isNotEmpty())offset=offset.coerceIn(0,currentList.size-1)
         val live=kind=="live";val count=if(live){if(harak)8 else 12} else 10
@@ -1058,8 +1060,8 @@ class ProviderUi(private val screen:UniverseScreen) {
                 selected=e;recents.add(identity(e));saveState()
                 when(e.kind){
                     "live"->{if(playback.entry?.id==e.id)fullscreen() else {playChecked(e);nextCardFocus=i;browse("live")}}
-                    "series"->{season=0;seasonOffset=0;episodeOffset=0;episodeList=emptyList();screen.seriesDetail()}
-                    else->screen.movieDetail()
+                    "series"->{season=0;seasonOffset=0;episodeOffset=0;episodeList=emptyList();nextCardFocus=i;screen.seriesDetail()}
+                    else->{nextCardFocus=i;screen.movieDetail()}
                 }
             }.also{v->
                 v.tag="provider-entry-${e.id}"
@@ -1094,8 +1096,9 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         }
         catRows.forEach{it.nextFocusRightId=cards.firstOrNull()?.id?:it.id}
+        val selectedCatRowId=BrowseIndex.page(cats,catOffset,categoryPage).indexOfFirst{c->c.id==category}.let{idx->catRows.getOrNull(if(idx>=0)idx else 0)?.id?:catRows.firstOrNull()?.id}
         cards.forEachIndexed{i,v->
-            v.nextFocusLeftId=if(live||i%5==0)catRows.firstOrNull()?.id?:v.id else cards[i-1].id
+            v.nextFocusLeftId=if(live||i%5==0)selectedCatRowId?:v.id else cards[i-1].id
             v.nextFocusRightId=if(live||i%columns==columns-1)v.id else cards.getOrNull(i+1)?.id?:v.id
             v.nextFocusUpId=cards.getOrNull(i-(if(live)1 else 5))?.id?:v.id
             v.nextFocusDownId=cards.getOrNull(i+(if(live)1 else 5))?.id?:v.id
@@ -1181,14 +1184,14 @@ class ProviderUi(private val screen:UniverseScreen) {
             view.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(120).start()
         }
     }
+    private var vodPreviousFocus: String? = null
     private fun vodStageSetup(tag: String, kind: String): Boolean {
         val samePage = stage?.parent === screen && stage?.tag == tag
-        val previousFocus = if (samePage) screen.findFocus()?.tag as? String else null
+        if (samePage) vodPreviousFocus = screen.findFocus()?.tag as? String
         reset()
         stage!!.tag = tag
         stage!!.layoutDirection = View.LAYOUT_DIRECTION_LTR
         stage!!.setBackgroundColor(android.graphics.Color.parseColor("#0C0C12"))
-        if (previousFocus != null) stage!!.tag = stage!!.tag.toString() + "|prev:" + previousFocus
         return samePage
     }
     private fun vodLabel(value: String, x: Int, y: Int, w: Int, h: Int, size: Float, color: Int, bold: Boolean = false, center: Boolean = false, right: Boolean = true): TextView {
@@ -1251,40 +1254,33 @@ class ProviderUi(private val screen:UniverseScreen) {
         return v
     }
     private fun vodTopBar(sectionTitle: String, kind: String) {
-        // UNIVERSE + ATLAS badge left, nav pills right (physical coords before mirror)
-        vodLabel("UNIVERSE", 54, 28, 220, 44, 26f, Color.WHITE, true, false, false)
-        val badge = vodLabel("ATLAS", 280, 32, 110, 36, 18f, Color.WHITE, true, true)
+        // One header row, x>=130 so Back (24..98) never covers text; nav on its own row.
+        vodLabel("UNIVERSE", 130, 28, 220, 44, 26f, Color.WHITE, true, false, false)
+        val badge = vodLabel("ATLAS", 360, 32, 110, 36, 18f, Color.WHITE, true, true)
         badge.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14f; setColor(0xFF8B6CFF.toInt()) }
+        vodLabel(sectionTitle, 490, 30, 700, 48, 32f, Color.WHITE, true, false, false)
         val nav = listOf("مباشر" to "live", "أفلام" to "movie", "مسلسلات" to "series", "بحث" to "search")
-        var nx = 1290
-        val navViews = mutableListOf<View>()
-        for ((label, target) in nav) {
+        val navViews = nav.mapIndexed { i, (label, target) ->
             val v = TextView(context).apply {
-                text = label; textSize = 20f; setTextColor(if ((target == kind) || (target == "search" && false)) Color.WHITE else 0xFFB9BDD5.toInt())
-                gravity = Gravity.CENTER; includeFontPadding = false
+                text = label; textSize = 20f; gravity = Gravity.CENTER; setTextColor(if (target == kind) Color.WHITE else 0xFFB9BDD5.toInt())
                 id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
                 tag = "vod-nav-$target"
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 20f
-                    if (target == kind) setColor(0xFF8B6CFF.toInt()) else setColor(0xFF1B1F33.toInt())
-                }
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f; setColor(if (target == kind) 0xFF8B6CFF.toInt() else 0xFF1B1F33.toInt()) }
                 setOnClickListener {
                     when (target) {
-                        "live" -> browse("live")
-                        "movie" -> browse("movie")
-                        "series" -> browse("series")
+                        "live" -> screen.live()
+                        "movie" -> screen.catalogue(false)
+                        "series" -> screen.catalogue(true)
                         else -> showQuickSearch()
                     }
                 }
             }
-            stage!!.put(v, nx, 28, 140, 44)
-            navViews += v
-            nx += 150
+            stage!!.put(v, 130 + i * 150, 110, 140, 44, 20f)
+            v
         }
-        // link nav in a row
         navViews.forEachIndexed { i, v ->
-            v.nextFocusRightId = navViews.getOrNull(i + 1)?.id ?: v.id
             v.nextFocusLeftId = navViews.getOrNull(i - 1)?.id ?: v.id
+            v.nextFocusRightId = navViews.getOrNull(i + 1)?.id ?: v.id
         }
     }
     private fun vodCinematic(kind: String) {
@@ -1398,7 +1394,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         BackButton.add(s, accent) { screen.back() }
         focus(nextCardFocus?.let { cards.getOrNull(it) } ?: nextCatFocus?.let { chips.getOrNull(it) } ?: cards.firstOrNull() ?: chips.firstOrNull() ?: heroPlay)
         nextCardFocus = null; nextCatFocus = null
-        s.mirrorAtlasScene()
     }
     private fun vodPosterWall(kind: String) {
         vodStageSetup("vod-posterwall-$kind", kind)
@@ -1408,7 +1403,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         currentList = entries()
         val total = currentList.size
         // Right rail 400dp
-        val railX = 0; val railW = 400
+        val railX = 96; val railW = 400
         val title = if (kind == "movie") "الأفلام" else "المسلسلات"
         vodLabel(title, railX, 100, railW, 64, 48f, Color.WHITE, true, false, true).tag = "vod-rail-title"
         vodLabel("أطلس / مكتبة المشاهدة", railX, 170, railW, 32, 20f, 0xFFB9BDD5.toInt(), false, false, true)
@@ -1469,7 +1464,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val items = BrowseIndex.page(currentList, offset, 10)
         val cards = items.mapIndexed { i, e ->
             val col = i % 5; val row = i / 5
-            val x = 1598 - col * 288; val y = 180 + row * 420
+            val x = 520 + col * 288; val y = 180 + row * 420
             val v = vodCard(e, x, y, 268, 400, { nextCardFocus = i; vodOpen(e) }, maxLines = 2, showText = false)
             // title below poster
             val titleView = vodLabel(VodBrowseStyles.lri(VodBrowseStyles.displayTitle(e)), x, y + 348, 268, 44, 20f, Color.WHITE, false, true)
@@ -1500,7 +1495,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         BackButton.add(s, accent) { screen.back() }
         focus(nextCardFocus?.let { cards.getOrNull(it) } ?: nextCatFocus?.let { catViews.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: search)
         nextCardFocus = null; nextCatFocus = null
-        s.mirrorAtlasScene()
     }
     private fun vodTiles(kind: String) {
         vodStageSetup("vod-tiles-$kind", kind)
@@ -1618,7 +1612,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         BackButton.add(s, accent) { screen.back() }
         focus(nextCardFocus?.let { cards.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: search)
         nextCardFocus = null; nextCatFocus = null
-        s.mirrorAtlasScene()
     }
     private fun vodGold(kind: String) {
         vodStageSetup("vod-gold-$kind", kind)
@@ -1745,7 +1738,6 @@ class ProviderUi(private val screen:UniverseScreen) {
         BackButton.add(s, accent) { screen.back() }
         focus(nextCardFocus?.let { cards.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: searchPill)
         nextCardFocus = null; nextCatFocus = null
-        s.mirrorAtlasScene()
     }
 
     private fun moveHint()=local("↑ ↓ Move   OK Save   BACK Cancel","↑ ↓ انقل العنصر   ·   OK حفظ   ·   رجوع إلغاء")
@@ -1825,21 +1817,20 @@ class ProviderUi(private val screen:UniverseScreen) {
         val xCat=Atlas.CATEGORY_X;val xLive=Atlas.LIVE_X;val top=Atlas.TOP
         Atlas.block(s,xCat-11,top-8,Atlas.CATEGORY_W+22,765,Atlas.panel,25f,Atlas.line)
         Atlas.section(s,"الفئات",xCat,169,Atlas.CATEGORY_W)
-        Atlas.section(s,if(live)"دليل القنوات" else "رف المشاهدة",if(live)xLive else 54,169,if(live)Atlas.LIVE_W else 1402)
-        if(!live)Atlas.chip(s,if(kind=="movie")"CINEMA" else "SERIES",54,168,127,38)
-        val sortAction=if(live)null else Atlas.row(s,sortLabel(kind),1240,169,310,42,23f){showSortOptions(kind)}.apply{tag="atlas-media-sort"}
-        val searchAction=Atlas.row(s,"بحث سريع",1570,169,296,42,23f){showQuickSearch()}.apply{
-            tag="atlas-quick-search";nextFocusLeftId=sortAction?.id?:back.id;nextFocusDownId=back.id
-        }
-        if(sortAction!=null){back.nextFocusRightId=sortAction.id;sortAction.nextFocusLeftId=back.id;sortAction.nextFocusRightId=searchAction.id}
-        else back.nextFocusRightId=searchAction.id
+        Atlas.section(s,if(live)"دليل القنوات" else "رف المشاهدة",if(live)xLive else 464,169,if(live)Atlas.LIVE_W else 560)
+        if(!live)Atlas.chip(s,if(kind=="movie")"CINEMA" else "SERIES",1040,174,127,38)
+        val sortAction=if(live)null else Atlas.row(s,sortLabel(kind),1424,169,310,42,23f){showSortOptions(kind)}.apply{tag="atlas-media-sort"}
+        val searchAction=Atlas.row(s,"بحث سريع",1184,169,220,42,23f){showQuickSearch()}.apply{tag="atlas-quick-search"}
+        if(live){ back.nextFocusRightId=searchAction.id; searchAction.nextFocusLeftId=back.id }
+        else if(sortAction!=null){ back.nextFocusRightId=sortAction.id; sortAction.nextFocusLeftId=back.id; sortAction.nextFocusRightId=searchAction.id; searchAction.nextFocusLeftId=sortAction.id }
+        else { back.nextFocusRightId=searchAction.id; searchAction.nextFocusLeftId=back.id }
         searchAction.nextFocusRightId=searchAction.id
         val categoryRows=BrowseIndex.page(cats,catOffset,Atlas.CAT_PAGE).mapIndexed{i,c->
             val title=when(c.id){""->"الكل";"favorites"->"المفضلة";"recent"->"المشاهدة الأخيرة";else->c.name}
             val y=top+84*i
             val h=75
             val ordinal=(catOffset+i+1).toString().padStart(2,'0')
-            Atlas.row(s,title,xCat,y,Atlas.CATEGORY_W,h,29f,c.id==category){
+            Atlas.row(s,title,xCat,y,Atlas.CATEGORY_W,h,29f,c.id==category,leftText=true){
                 category=c.id;offset=0;nextCatFocus=i;browse(kind);loadOpenedCategory(c)
             }.also{v->
                 v.tag="atlas-category-${c.id}"
@@ -1848,7 +1839,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 v.addOnLayoutChangeListener{row,_,t,_,b,_,ot,_,ob->
                     if(b-t!=ob-ot)row.setPadding((b-t)/4,0,((b-t)*94f/h).toInt(),0)
                 }
-                val number=Atlas.label(s,ordinal,xCat+21,y,64,h,21f,Atlas.muted,true,false).apply{
+                val number=Atlas.label(s,ordinal,xCat+Atlas.CATEGORY_W-85,y,64,h,21f,Atlas.muted,true,true).apply{
                     tag="atlas-cat-ordinal-${c.id}"
                     importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
@@ -1863,24 +1854,24 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         }
         val cards=items.mapIndexed{i,e->
-            val x=if(live)xLive else 1198-(i%col)*286
+            val x=if(live)xLive else 464+(i%col)*286
             val y=if(live)top+i*76 else top+(i/col)*383
             val w=if(live)Atlas.LIVE_W else 258
             val h=if(live)68 else 356
-            Atlas.row(s,if(live)e.name else "",x,y,w,h,31f,live&&playback.entry?.id==e.id){
+            Atlas.row(s,if(live)e.name else "",x,y,w,h,31f,live&&playback.entry?.id==e.id,leftText=true){
                 selected=e;recents.add(identity(e));saveState()
                 when(e.kind){
                     "live"->{if(playback.entry?.id==e.id)fullscreen() else {playChecked(e);nextCardFocus=i;browse(kind)}}
-                    "series"->{season=0;seasonOffset=0;episodeOffset=0;episodeList=emptyList();screen.seriesDetail()}
-                    else->screen.movieDetail()
+                    "series"->{season=0;seasonOffset=0;episodeOffset=0;episodeList=emptyList();nextCardFocus=i;screen.seriesDetail()}
+                    else->{nextCardFocus=i;screen.movieDetail()}
                 }
             }.also{v->
                 v.tag="atlas-entry-${e.id}";v.contentDescription=e.name
                 if(live){
                     bindMove(v,false,e.id)
                     bindAtlasChannelLogo(e,Atlas.channelBadge(s,v,e,x,y,w,h,startInset=88))
-                    // After scene mirroring, the badge/name lead the row and its number sits on the far edge.
-                    val number=Atlas.label(s,(offset+i+1).toString().padStart(2,'0'),x+21,y,w/6,h,21f,Atlas.muted,true,false)
+                    // Badge and name lead the row; the number sits on the far edge.
+                    val number=Atlas.label(s,(offset+i+1).toString().padStart(2,'0'),x+w-108,y,87,h,21f,Atlas.muted,true,true)
                     number.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     v.setOnFocusChangeListener{_,focused->number.setTextColor(if(focused)Atlas.ink else Atlas.muted)}
                 } else {
@@ -1888,10 +1879,10 @@ class ProviderUi(private val screen:UniverseScreen) {
                     // Portrait 2:3 (160x240), centered — posters fully visible.
                     Atlas.poster(s,kind,offset+i,x+49,y+pad,160,240)
                     artwork(e,x+49,y+pad,160,240)
-                    Atlas.label(s,e.name,x+16,y+265,w-32,52,28f,Atlas.fg,true).apply{
+                    Atlas.label(s,e.name,x+16,y+265,w-32,52,28f,Atlas.fg,true,right=false).apply{
                         maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }
-                    Atlas.label(s,if(kind=="movie")"فيلم" else "مسلسل",x+16,y+318,w-32,28,19f,Atlas.muted).importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    Atlas.label(s,if(kind=="movie")"فيلم" else "مسلسل",x+16,y+318,w-32,28,19f,Atlas.muted,right=false).importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     // State-list ring avoids rebuilding a card on every D-pad movement.
                     v.background=android.graphics.drawable.StateListDrawable().apply{
                         addState(intArrayOf(android.R.attr.state_focused),Atlas.shape(0xff3b2b59.toInt(),22f,Atlas.mint,4))
@@ -1909,11 +1900,11 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         }
         Atlas.vertical(categoryRows)
-        categoryRows.forEachIndexed{i,v->v.nextFocusLeftId=cards.getOrNull(if(live)i else if(i>=4)col else 0)?.id?:cards.firstOrNull()?.id?:v.id;v.nextFocusRightId=v.id}
+        categoryRows.forEachIndexed{i,v->v.nextFocusRightId=cards.getOrNull(if(live)i else if(i>=4)col else 0)?.id?:cards.firstOrNull()?.id?:v.id;v.nextFocusLeftId=v.id}
         cards.forEachIndexed{i,v->
             val step=if(live)1 else col
-            v.nextFocusRightId=if(i%step==0)categoryRows.getOrNull(if(live)i else if(i>=col)4 else 0)?.id?:categoryRows.firstOrNull()?.id?:v.id else cards[i-1].id
-            v.nextFocusLeftId=if(i%step==step-1)v.id else cards.getOrNull(i+1)?.id?:v.id
+            v.nextFocusLeftId=if(i%step==0)categoryRows.getOrNull(if(live)i else if(i>=col)4 else 0)?.id?:categoryRows.firstOrNull()?.id?:v.id else cards[i-1].id
+            v.nextFocusRightId=if(i%step==step-1)v.id else cards.getOrNull(i+1)?.id?:v.id
             v.nextFocusUpId=cards.getOrNull(i-step)?.id?:back.id
             v.nextFocusDownId=cards.getOrNull(i+step)?.id?:v.id
         }
@@ -1923,35 +1914,34 @@ class ProviderUi(private val screen:UniverseScreen) {
         categoryRows.firstOrNull()?.nextFocusUpId=searchAction.id
         if(items.isEmpty())Atlas.label(s,if(!indexReady()||listKey() in pendingLists)"جارٍ تحميل المكتبة…" else "لا يوجد محتوى في هذه الفئة",if(live)xLive else 54,408,if(live)Atlas.LIVE_W else 1397,65,32f,Atlas.muted)
         if(live){
-            Atlas.section(s,"معاينة القناة",54,169,847)
-            Atlas.block(s,54,top,847,760,Atlas.panel,27f,Atlas.line)
+            Atlas.section(s,"معاينة القناة",1019,169,847)
+            Atlas.block(s,1019,top,847,760,Atlas.panel,27f,Atlas.line)
             val target=priorPreview?:PlayerView(context).apply{useController=false;isFocusable=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS;tag="atlas-preview"}
-            s.put(target,75,236,805,453);playback.attach(target)
+            s.put(target,1040,236,805,453);playback.attach(target)
             if(playback.entry==null){
-                Atlas.block(s,76,237,803,451,0xff101426.toInt(),18f,Atlas.line)
-                Atlas.block(s,426,363,104,104,0xff2b2449.toInt(),52f)
-                Atlas.icon(s,R.drawable.ic_live_tv,451,387,54)
-                Atlas.label(s,"اختر قناة لبدء المعاينة",104,488,747,50,34f,Atlas.fg,true).gravity=Gravity.CENTER
+                Atlas.block(s,1041,237,803,451,0xff101426.toInt(),18f,Atlas.line)
+                Atlas.block(s,1150,363,104,104,0xff2b2449.toInt(),52f)
+                Atlas.icon(s,R.drawable.ic_live_tv,1175,387,54)
+                Atlas.label(s,"اختر قناة لبدء المعاينة",1069,488,747,50,34f,Atlas.fg,true).gravity=Gravity.CENTER
             }
-            Atlas.chip(s,if(playback.entry==null)"بانتظار الاختيار" else "قيد التشغيل",686,711,183,41)
-            Atlas.label(s,playback.entry?.name ?: "لا توجد قناة قيد التشغيل",78,758,795,55,37f,Atlas.fg,true)
+            Atlas.chip(s,if(playback.entry==null)"بانتظار الاختيار" else "قيد التشغيل",1051,711,183,41)
+            Atlas.label(s,playback.entry?.name ?: "لا توجد قناة قيد التشغيل",1042,758,795,55,37f,Atlas.fg,true,right=false)
             val actions=mutableListOf(
-                Atlas.row(s,"المفضلة",76,834,245,70,26f){selected?.takeIf{it.kind=="live"}?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("تم تحديث المفضلة")}}
+                Atlas.row(s,"ملء الشاشة",1038,834,259,70,26f,leftText=true){if(playback.entry!=null)fullscreen()}
             )
-            if(repository.login()?.m3uUrl.isNullOrBlank())actions.add(Atlas.row(s,"دليل البرامج",340,834,259,70,26f){showEpg()})
-            actions.add(Atlas.row(s,"ملء الشاشة",619,834,259,70,26f){if(playback.entry!=null)fullscreen()})
-            actions.forEachIndexed{i,v->v.nextFocusLeftId=actions.getOrNull(i-1)?.id?:v.id;v.nextFocusRightId=actions.getOrNull(i+1)?.id?:cards.firstOrNull()?.id?:categoryRows.firstOrNull()?.id?:v.id;v.nextFocusUpId=back.id;v.nextFocusDownId=v.id}
-            cards.forEach{it.nextFocusLeftId=actions.last().id}
-            bindStatus(Atlas.label(s,"",78,918,795,46,23f,Atlas.muted))
+            if(repository.login()?.m3uUrl.isNullOrBlank())actions.add(Atlas.row(s,"دليل البرامج",1317,834,259,70,26f,leftText=true){showEpg()})
+            actions.add(Atlas.row(s,"المفضلة",1599,834,245,70,26f,leftText=true){selected?.takeIf{it.kind=="live"}?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast(local("Favorites updated","تم تحديث المفضلة"))}})
+            actions.forEachIndexed{i,v->v.nextFocusLeftId=actions.getOrNull(i-1)?.id?:cards.lastOrNull()?.id?:v.id;v.nextFocusRightId=actions.getOrNull(i+1)?.id?:v.id;v.nextFocusUpId=back.id;v.nextFocusDownId=v.id}
+            actions.firstOrNull()?.nextFocusLeftId=cards.lastOrNull()?.id?:actions.first().id
+            bindStatus(Atlas.label(s,"",1042,918,795,46,23f,Atlas.muted,right=false))
             playback.zap={delta->zap(delta)}
         }
-        Atlas.label(s,if(moving!=null)"↑ ↓ انقل العنصر · OK حفظ · رجوع إلغاء" else "${if(items.isEmpty())0 else offset+1}–${offset+items.size} / ${currentList.size}",if(live)xLive else 54,997,if(live)Atlas.LIVE_W else 1397,44,25f,Atlas.muted)
-        s.mirrorAtlasScene()
+        Atlas.label(s,if(moving!=null)"↑ ↓ انقل العنصر · OK حفظ · رجوع إلغاء" else "${if(items.isEmpty())0 else offset+1}–${offset+items.size} / ${currentList.size}",if(live)xLive else 464,997,if(live)Atlas.LIVE_W else 1397,44,25f,Atlas.muted,right=false)
+
         s.swipe=swipe@{physicalX,_,dx,dy->
-            val x=1920f-physicalX
-            if(kotlin.math.abs(dy)<kotlin.math.abs(dx) || (live && x<xLive))return@swipe
+            if(kotlin.math.abs(dy)<kotlin.math.abs(dx) || (live && physicalX>985))return@swipe
             val direction=if(dy<0)1 else -1
-            if(x>=xCat){
+            if(physicalX<=480){
                 val next=(catOffset+direction*Atlas.CAT_PAGE).coerceIn(0,maxOf(0,cats.size-Atlas.CAT_PAGE))
                 if(next==catOffset)return@swipe
                 catOffset=next;nextCatFocus=0
@@ -2042,22 +2032,22 @@ class ProviderUi(private val screen:UniverseScreen) {
         val resumePoint=progressStore().read()?.takeIf{point->point.kind=="episode" && episodeList.any{it.id==point.id && it.season==point.season}}
         var topAction:View?=null
         if(atlas){
-            val auto=Atlas.row(stage!!,"التشغيل التلقائي للحلقة التالية: ${if(autoPlayNextEnabled())"مفعّل" else "متوقف"}",1190,105,390,48,22f,autoPlayNextEnabled()){toggleAutoPlayNext()}.apply{tag="atlas-autoplay-next"}
+            val auto=Atlas.row(stage!!,"التشغيل التلقائي للحلقة التالية: ${if(autoPlayNextEnabled())"مفعّل" else "متوقف"}",340,105,390,48,22f,autoPlayNextEnabled(),leftText=true){toggleAutoPlayNext()}.apply{tag="atlas-autoplay-next"}
             val resume=resumePoint?.let{point->
                 val episode=episodeList.first{it.id==point.id&&it.season==point.season}
-                Atlas.row(stage!!,"استكمال · ${PlaybackProgressStore.formatTime(point.positionMs)}",1590,105,276,48,22f,action={recents.add(identity(episode));saveState();playChecked(episode,point.positionMs);fullscreen()}).apply{tag="atlas-resume-episode"}
+                Atlas.row(stage!!,"استكمال · ${PlaybackProgressStore.formatTime(point.positionMs)}",54,105,276,48,22f,leftText=true,action={recents.add(identity(episode));saveState();playChecked(episode,point.positionMs);fullscreen()}).apply{tag="atlas-resume-episode"}
             }
-            auto.nextFocusRightId=resume?.id?:auto.id;resume?.nextFocusLeftId=auto.id
+            resume?.nextFocusRightId=auto.id;auto.nextFocusLeftId=resume?.id?:auto.id
             topAction=auto
         }
         val seasons=episodeList.map{it.season}.distinct().sorted()
         if(season !in seasons)season=seasons.firstOrNull()?:0
         if(seasons.isEmpty()){text(local("No episodes returned by this provider","لا توجد حلقات في هذا المصدر"),if(harak)624 else 100,380,if(harak)1200 else 1700,100,38f);focus(stage!!.findViewWithTag("universe-back"));return}
         val seasonPage=if(harak)5 else 10
-        val episodePage=if(harak)6 else 10
+        val episodePage=if(harak)6 else if(atlas)9 else 10
         seasonOffset=seasonOffset.coerceIn(0,maxOf(0,seasons.size-seasonPage))
         val rows=seasons.drop(seasonOffset).take(seasonPage).mapIndexed{i,n->
-            button(if(n<0) { if(harak||atlas)"بلا موسم محدّد" else "Unspecified season" } else if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
+            button(if(n<0) { if(harak||atlas)"بلا موسم محدّد" else "Unspecified season" } else if(harak||atlas)"الموسم $n" else "Season $n",if(harak)348+i*304 else if(atlas)1370 else 80,if(harak)568 else if(atlas)252+i*76 else 180+i*76,if(harak)286 else 470,70){season=n;episodeOffset=0;if(atlas)nextEpisodeFocus=0;renderEpisodes()}.also{v->
                 v.setOnKeyListener{_,key,event->if(event.action!=0)false
                 else if(key==(if(harak)22 else 20)&&i==seasonPage-1&&seasonOffset+seasonPage<seasons.size){seasonOffset++;nextSeasonFocus=seasonPage-1;renderEpisodes();true}
                 else if(key==(if(harak)21 else 19)&&i==0&&seasonOffset>0){seasonOffset--;nextSeasonFocus=0;renderEpisodes();true}else false}
@@ -2066,7 +2056,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val all=episodeList.filter{it.season==season}
         episodeOffset=episodeOffset.coerceIn(0,maxOf(0,all.size-1))
         val eps=all.drop(episodeOffset).take(episodePage).mapIndexed{i,e->
-            button(e.name,if(harak)348+(i%2)*778 else 620,if(harak)656+(i/2)*112 else if(atlas)252+i*76 else 180+i*76,if(harak)750 else 1210,if(harak)100 else 70){recents.add(identity(e));saveState();playChecked(e);fullscreen()}.also{v->
+            button(e.name,if(harak)348+(i%2)*778 else if(atlas)90 else 620,if(harak)656+(i/2)*112 else if(atlas)252+i*76 else 180+i*76,if(harak)750 else 1210,if(harak)100 else 70){nextEpisodeFocus=i;recents.add(identity(e));saveState();playChecked(e);fullscreen()}.also{v->
                 v.setOnKeyListener{_,key,event->if(event.action!=0)false
                 else if(key==20&&i>=episodePage-(if(harak)2 else 1)&&episodeOffset+episodePage<all.size){episodeOffset+=episodePage;nextEpisodeFocus=0;renderEpisodes();true}
                 else if(key==19&&i<(if(harak)2 else 1)&&episodeOffset>0){episodeOffset=maxOf(0,episodeOffset-episodePage);nextEpisodeFocus=episodePage-1;renderEpisodes();true}else false}
@@ -2078,24 +2068,35 @@ class ProviderUi(private val screen:UniverseScreen) {
             else episodeOffset=(episodeOffset+step*episodePage).coerceIn(0,maxOf(0,all.size-episodePage))
             renderEpisodes()
         }
+        val selRowIdx=(seasons.indexOf(season)-seasonOffset).coerceIn(0,rows.lastIndex.coerceAtLeast(0))
+        val selRow=rows.getOrNull(selRowIdx)
+        val selRowId=selRow?.id
         if(harak){
             rows.forEachIndexed{i,v->
-                v.nextFocusLeftId=rows.getOrNull(i-1)?.id?:v.id;v.nextFocusRightId=rows.getOrNull(i+1)?.id?:v.id
+                v.nextFocusLeftId=if(i==0)harakNavRows.firstOrNull()?.id?:v.id else rows.getOrNull(i-1)?.id?:v.id
+                v.nextFocusRightId=rows.getOrNull(i+1)?.id?:v.id
                 v.nextFocusDownId=eps.firstOrNull()?.id?:v.id
                 v.nextFocusUpId=stage!!.findViewWithTag<View>("universe-back").id
             }
             eps.forEachIndexed{i,v->
-                v.nextFocusLeftId=if(i%2==1)eps[i-1].id else rows.firstOrNull()?.id?:v.id
+                v.nextFocusLeftId=if(i%2==1)eps[i-1].id else selRowId?:v.id
                 v.nextFocusRightId=if(i%2==0)eps.getOrNull(i+1)?.id?:v.id else v.id
-                v.nextFocusUpId=eps.getOrNull(i-2)?.id?:rows.firstOrNull()?.id?:v.id
+                v.nextFocusUpId=eps.getOrNull(i-2)?.id?:selRowId?:v.id
                 v.nextFocusDownId=eps.getOrNull(i+2)?.id?:v.id
             }
+        }else if(atlas){
+            rows.forEachIndexed{i,v->
+                v.nextFocusLeftId=eps.firstOrNull()?.id?:v.id
+                v.nextFocusUpId=rows.getOrNull(i-1)?.id?:v.id
+                v.nextFocusDownId=rows.getOrNull(i+1)?.id?:v.id
+            }
+            eps.forEach{it.nextFocusRightId=selRowId?:it.id}
         }else{
             rows.forEach{it.nextFocusRightId=eps.firstOrNull()?.id?:it.id}
-            eps.forEach{it.nextFocusLeftId=rows.firstOrNull()?.id?:it.id}
+            eps.forEach{it.nextFocusLeftId=selRowId?:it.id}
         }
         if(atlas){topAction?.let{action->action.nextFocusDownId=rows.firstOrNull()?.id?:eps.firstOrNull()?.id?:action.id;rows.firstOrNull()?.nextFocusUpId=action.id}}
-        text(if(atlas)"${all.size} حلقة   ·   ↑ ↓ المزيد من الحلقات" else "${all.size} episodes   ·   ↑ ↓ More episodes",620,985,1200,60,25f)
+        text(if(atlas)"${all.size} حلقة   ·   ↑ ↓ المزيد من الحلقات" else "${all.size} episodes   ·   ↑ ↓ More episodes",if(atlas)90 else 620,if(atlas)1000 else 985,1200,44,25f)
         focus(if(nextSeasonFocus!=null)rows.getOrNull(nextSeasonFocus!!) else if(atlas&&nextEpisodeFocus==null)rows.firstOrNull()?:eps.firstOrNull() else eps.getOrNull((nextEpisodeFocus?:0).coerceAtMost(eps.lastIndex.coerceAtLeast(0)))?:rows.firstOrNull());nextSeasonFocus=null;nextEpisodeFocus=null
     }
     // -------------------------------------------------------------------------
@@ -2244,7 +2245,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val fw = (w * fraction).toInt().coerceAtLeast(0)
         if (fw > 0) {
             val f = View(context).apply { background = styledBox(fill, null, h / 2f); isFocusable = false }
-            stage!!.put(f, x + w - fw, y, fw, h)
+            stage!!.put(f, x, y, fw, h)
         }
     }
 
@@ -2325,17 +2326,18 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
 
     // ---- 1) Cinematic ----------------------------------------------------------
-    // Outlined meta pills laid out right-to-left ending at xRight.
+    // Outlined meta pills laid out left-to-right ending at xRight.
     private fun sPills(items: List<String>, xRight: Int, y: Int, h: Int, size: Float, outline: Int, txt: Int) {
-        var x = xRight
-        for (label in items.asReversed()) {
-            val w = (30 + label.length * 15).coerceAtLeast(96)
-            x -= w
-            val v = text(label, x, y, w, h, size)
+        val widths = items.map { (30 + it.length * 15).coerceAtLeast(96) }
+        val total = widths.sum() + (if (widths.isNotEmpty()) (widths.size - 1) * 14 else 0)
+        var x = xRight - total
+        for (i in items.indices) {
+            val w = widths[i]
+            val v = text(items[i], x, y, w, h, size)
             v.setTextColor(txt)
             v.gravity = Gravity.CENTER
             v.background = styledBox(0x14FFFFFF.toInt(), outline, h / 2f)
-            x -= 14
+            x += w + 14
         }
     }
 
@@ -2370,7 +2372,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val pillItems = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
         data.entry.releaseYear?.let { pillItems += SeriesPageStyles.arDigits(it) }
         pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
-        sPills(pillItems, 1860, 345, 46, 24f, violet, 0xe8e2ff.toInt())
+        sPills(pillItems, 1860, 345, 46, 24f, violet, 0xFFe8e2ff.toInt())
         sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 960, 410, 900, 96, 26f, 0xffb9b3d6.toInt(), lines = 3, right = true)
         val autoplay = styledAutoplayToggle().invoke(960, 535, 390, 84, 26f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), 0x66FFFFFF.toInt(), Color.WHITE, 24f, 1.05f)
         val restart = sButton("↻ من البداية", 1370, 535, 240, 84, 26f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), 0x66FFFFFF.toInt(), Color.WHITE, 24f) {
@@ -2417,10 +2419,10 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         eps.forEach { it.nextFocusUpId = chips.firstOrNull()?.id ?: it.id }
         resume?.nextFocusDownId = autoplay.id
-        resume?.nextFocusLeftId = restart.id; resume?.nextFocusRightId = restart.id
-        restart.nextFocusLeftId = resume?.id ?: restart.id; restart.nextFocusRightId = autoplay.id
+        resume?.nextFocusLeftId = restart.id; resume?.nextFocusRightId = resume.id
+        restart.nextFocusLeftId = autoplay.id; restart.nextFocusRightId = resume?.id ?: restart.id
         restart.nextFocusDownId = autoplay.id
-        autoplay.nextFocusRightId = restart.id; autoplay.nextFocusLeftId = restart.id
+        autoplay.nextFocusRightId = restart.id; autoplay.nextFocusLeftId = autoplay.id
         autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: eps.firstOrNull()?.id ?: autoplay.id
         sText("OK للتشغيل  ◀ ▶ للتنقل بين الأزرار والحلقات", 1100, 1005, 760, 40, 22f, 0xffb9b3d6.toInt(), right = true)
         styledInitialFocus(data, resume, eps, chips)
@@ -2451,7 +2453,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
             val number = styledEpisodeNumber(e, data.all)
             val col = i % 5; val rowIdx = i / 5
-            val x = 60 + (4 - col) * 368; val y = 610 + rowIdx * 184
+            val x = 96 + col * 348; val y = 610 + rowIdx * 184
             val tile = sButton("", x, y, 340, 170, 24f, 0xff152244.toInt(), 0xffFF7A1A.toInt(), Color.WHITE, Color.WHITE, 18f, 1.07f) {
                 styledPlay(e)
             }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
@@ -2480,8 +2482,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         eps.forEachIndexed { i, v ->
             v.nextFocusUpId = if (i < 5) (chips.firstOrNull()?.id ?: v.id) else eps[i - 5].id
             v.nextFocusDownId = eps.getOrNull(i + 5)?.id ?: v.id
-            v.nextFocusRightId = eps.getOrNull(i - 1)?.id ?: v.id
-            v.nextFocusLeftId = eps.getOrNull(i + 1)?.id ?: v.id
+            v.nextFocusRightId = eps.getOrNull(i + 1)?.id ?: v.id
+            v.nextFocusLeftId = eps.getOrNull(i - 1)?.id ?: v.id
         }
         chips.forEachIndexed { i, v ->
             v.nextFocusDownId = eps.getOrNull(i)?.id ?: eps.firstOrNull()?.id ?: v.id
@@ -2506,8 +2508,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         // Right rail (520dp): poster, title, meta, description, season pill.
         styledPoster(data.entry, 1420, 60, 440, 560, 0xff5B48D6.toInt(), 0xff23203A.toInt())
         sText(name, 1420, 640, 440, 90, 44f, Color.WHITE, lines = 1, right = true, bold = true)
-        sText(styledMeta(data.entry, season, data.all.size), 1420, 740, 440, 40, 23f, 0xc9c4d6.toInt(), right = true)
-        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 1420, 790, 440, 84, 24f, 0xa9a3b8.toInt(), lines = 3, right = true)
+        sText(styledMeta(data.entry, season, data.all.size), 1420, 740, 440, 40, 23f, 0xFFc9c4d6.toInt(), right = true)
+        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 1420, 790, 440, 84, 24f, 0xFFa9a3b8.toInt(), lines = 3, right = true)
         val railSeasons = data.seasons.mapIndexed { i, n ->
             val sel = n == season
             sButton(styledSeasonLabel(n), 1420, 900 + i * 56, 440, 48, 24f,
@@ -2518,7 +2520,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         // Left area: actions row then the episode table.
         sText("الحلقات", 1100, 55, 240, 64, 34f, Color.WHITE, right = true, bold = true)
-        val resume = sResumeButton(data, 60, 55, 320, 64, 25f, 0x3B2A6B, 0x4B3A8B.toInt(), lavender, Color.WHITE, 20f)
+        val resume = sResumeButton(data, 60, 55, 320, 64, 25f, 0xFF3B2A6B.toInt(), 0xFF4B3A8B.toInt(), lavender, Color.WHITE, 20f)
         val autoplay = styledAutoplayToggle().invoke(400, 55, 380, 64, 24f, 0x22FFFFFF.toInt(), 0x33FFFFFF.toInt(), lavender, Color.WHITE, 20f, 1.05f)
         episodeOffset = episodeOffset.coerceIn(0, maxOf(0, data.all.size - 1))
         val page = 11
@@ -2542,7 +2544,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 circle.visibility = if (f) View.VISIBLE else View.GONE
                 play.visibility = if (f) View.VISIBLE else View.GONE
             }
-            sText("%02d".format(number), 1230, y, 60, 64, 26f, 0xc9c4d6.toInt(), right = true, bold = true)
+            sText("%02d".format(number), 1230, y, 60, 64, 26f, 0xFFc9c4d6.toInt(), right = true, bold = true)
             sText(styledEpisodeTitle(e, number), 200, y, 1010, 64, 25f, Color.WHITE, lines = 1, right = true)
             val pt = data.resumePoint
             val status = when {
@@ -2554,7 +2556,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 else -> styledDurationMin(e)
             }
             if (status.isNotEmpty()) sText(status, 76, y, 220, 64, 24f,
-                if (status.contains("شوهدت")) 0x7dffab.toInt() else 0xc9c4d6.toInt()).apply {
+                if (status.contains("شوهدت")) 0xFF7dffab.toInt() else 0xFFc9c4d6.toInt()).apply {
                 textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
             }
             sDivider(60, y + 66, 1300, 0x22FFFFFF.toInt())
@@ -2572,8 +2574,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         eps.forEachIndexed { i, v ->
             v.nextFocusUpId = if (i == 0) (resume?.id ?: autoplay.id) else eps[i - 1].id
             v.nextFocusDownId = eps.getOrNull(i + 1)?.id ?: v.id
-            v.nextFocusLeftId = railSeasons.firstOrNull()?.id ?: v.id
-            v.nextFocusRightId = v.id
+            v.nextFocusLeftId = v.id
+            v.nextFocusRightId = railSeasons.firstOrNull()?.id ?: v.id
         }
         railSeasons.forEachIndexed { i, v ->
             v.nextFocusDownId = railSeasons.getOrNull(i + 1)?.id ?: v.id
@@ -2584,7 +2586,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         resume?.nextFocusLeftId = autoplay.id; resume?.nextFocusRightId = autoplay.id
         autoplay.nextFocusDownId = eps.firstOrNull()?.id ?: autoplay.id
         autoplay.nextFocusLeftId = resume?.id ?: autoplay.id; autoplay.nextFocusRightId = resume?.id ?: autoplay.id
-        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xc9c4d6.toInt())
+        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xFFc9c4d6.toInt())
         styledInitialFocus(data, resume, eps, railSeasons)
     }
 
@@ -2630,7 +2632,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
             val number = styledEpisodeNumber(e, data.all)
             val col = i % 5; val rowIdx = i / 5
-            val x = 60 + (4 - col) * 368; val y = 500 + rowIdx * 214
+            val x = 96 + col * 348; val y = 500 + rowIdx * 214
             val cd = sButton("", x, y, 340, 190, 24f, 0xff1A1510.toInt(), 0xff2A2114.toInt(), gold, beige, 18f, 1.05f) {
                 styledPlay(e)
             }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
@@ -2653,8 +2655,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         eps.forEachIndexed { i, v ->
             v.nextFocusUpId = if (i < 5) (chips.firstOrNull()?.id ?: autoplay.id) else eps[i - 5].id
             v.nextFocusDownId = eps.getOrNull(i + 5)?.id ?: v.id
-            v.nextFocusRightId = eps.getOrNull(i - 1)?.id ?: v.id
-            v.nextFocusLeftId = eps.getOrNull(i + 1)?.id ?: v.id
+            v.nextFocusRightId = eps.getOrNull(i + 1)?.id ?: v.id
+            v.nextFocusLeftId = eps.getOrNull(i - 1)?.id ?: v.id
         }
         chips.forEachIndexed { i, v ->
             v.nextFocusDownId = eps.getOrNull(i)?.id ?: eps.firstOrNull()?.id ?: v.id
@@ -2911,7 +2913,13 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(full && controls!=null && controls.pillStyleActive && controls.visibility==View.VISIBLE){
             controls.conceal();return true
         }
-        if(full){full=false;if(mode=="live")browse(mode) else {playback.stop();if(mode=="series")renderEpisodes() else detail(false)};return true}
+        if(full){full=false
+            if(mode=="live"){
+                val at=BrowseIndex.positionOf(currentList,playback.entry?.id)
+                if(at>=0){ val count=if(atlas)Atlas.LIVE_PAGE else if(harak)8 else 12; offset=(at/count)*count; nextCardFocus=at-offset }
+                browse(mode)
+            } else {playback.stop();if(mode=="series")renderEpisodes() else detail(false)}
+            return true}
         return false
     }
     private fun playChecked(entry:MediaEntry,resumePositionMs:Long=0L) {

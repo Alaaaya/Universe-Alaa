@@ -112,8 +112,8 @@ class AtlasThemeTest {
         val cats=rows(s,"atlas-category-"); val channels=rows(s,"atlas-entry-")
         val firstPageViewCount=(s.getChildAt(0) as Stage).childCount
         assertEquals(Atlas.CAT_PAGE,cats.size);assertEquals(Atlas.LIVE_PAGE,channels.size)
-        assertEquals(9000,s.provider.homeCount("live"));assertTrue(cats.all{it.left==1920-Atlas.CATEGORY_X-Atlas.CATEGORY_W})
-        assertTrue(channels.all{it.left==1920-Atlas.LIVE_X-Atlas.LIVE_W && ((it as TextView).gravity and Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.LEFT})
+        assertEquals(9000,s.provider.homeCount("live"));assertTrue(cats.all{it.left==Atlas.CATEGORY_X})
+        assertTrue(channels.all{it.left==Atlas.LIVE_X && ((it as TextView).gravity and Gravity.HORIZONTAL_GRAVITY_MASK)==Gravity.LEFT})
         val preview=views(s).filterIsInstance<PlayerView>().single();assertEquals("atlas-preview",preview.tag)
         assertTrue(s.childCount==1 && preview.left>channels.first().right)
         assertEquals("atlas-category-",s.findFocus()?.tag)

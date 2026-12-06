@@ -120,8 +120,8 @@ class PlayerBarPillTest {
   val tip=o.findViewWithTag<View>("pill-player-tooltip")
   assertEquals("القنوات",tip?.let{it as TextView}?.text?.toString())
   assertEquals(View.VISIBLE,tip?.visibility)
-  // Physical Right moves toward the logo side (stays), Left moves to favourites.
-  press(s.a,KeyEvent.KEYCODE_DPAD_LEFT)
+  // LTR order: Channels is leftmost, Right moves to favourites, Left stays.
+  press(s.a,KeyEvent.KEYCODE_DPAD_RIGHT)
   assertEquals("pill-player-favorite",o.findFocus()?.tag)
   // Focus rests on the pill buttons only; Back hides the bar.
   press(s.a,KeyEvent.KEYCODE_BACK)
