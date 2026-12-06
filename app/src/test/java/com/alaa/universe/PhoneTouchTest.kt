@@ -80,7 +80,7 @@ class PhoneTouchTest {
  @Test fun phonePlayerUsesSameNativeControls(){
     val p=PlaybackSession(activity,{ProviderRepository(activity)},{})
     var back=false
-    val controls=FullscreenControls(activity,p,MediaEntry("1","Live","c","live"),Harak.GOLD,"Live",false,{back=true},{},{},{false},{})
+    val controls=FullscreenControls(activity,p,MediaEntry("1","Live","c","live"),Harak.GOLD,"harak","Live",false,{back=true},{},{},{false},{})
     layout(controls)
     assertEquals(1,controls.childCount);assertEquals(View.VISIBLE,controls.stage.visibility)
     controls.stage.findViewWithTag<View>("universe-back").performClick()
@@ -111,7 +111,7 @@ class PhoneTouchTest {
         s.openThemes();shot("$theme-settings")
         for(kind in listOf("live","movie","series")){data(kind);p.browse(kind);shot("$theme-$kind")}
         val controls=FullscreenControls(activity,p.playback,MediaEntry("1","Channel 1","cat","live"),
-            if(theme=="harak")Harak.GOLD else android.graphics.Color.RED,"Live TV",false,{},{},{},{false},{})
+            if(theme=="harak")Harak.GOLD else android.graphics.Color.RED,theme,"Live TV",false,{},{},{},{false},{})
         s.removeAllViews();s.addView(controls);shot("$theme-player")
     }
     data("movie");p.browse("movie");layout(s)

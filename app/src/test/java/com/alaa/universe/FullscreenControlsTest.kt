@@ -62,7 +62,7 @@ class FullscreenControlsTest {
   }
   for(color in listOf(0xffe50914.toInt(),0xffd8b602.toInt(),0xff518df4.toInt())){
    var saved=false;var prev=0;var next=0
-   val overlay=FullscreenControls(a,p.playback,MediaEntry("x","Channel","c","live"),color,"News",false,{},{prev++},{next++},{saved=!saved;saved},{})
+   val overlay=FullscreenControls(a,p.playback,MediaEntry("x","Channel","c","live"),color,"","News",false,{},{prev++},{next++},{saved=!saved;saved},{})
    assertTrue(all(overlay).first{it.contentDescription=="Favorite"}.performClick());assertTrue(saved)
    all(overlay).first{it.contentDescription=="Previous"}.performClick();assertEquals(1,prev)
    all(overlay).first{it.contentDescription=="Next"}.performClick();assertEquals(1,next)
