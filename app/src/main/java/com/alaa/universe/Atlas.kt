@@ -126,8 +126,8 @@ internal object Atlas {
         // Physical LTR layout: title block left, brand right.
         chip(s,"ATLAS",1653,47,140,43)
         label(s,"UNIVERSE",1373,44,256,49,30f,fg,true).tag="atlas-heading"
-        label(s,title,130,28,930,86,63f,fg,true,false).tag="atlas-heading"
-        label(s,subtitle,130,111,1060,37,26f,muted,right=false).tag="atlas-heading"
+        label(s,title,130,28,920,86,56f,fg,true,false).tag="atlas-heading"
+        label(s,subtitle,130,111,800,37,26f,muted,right=false).tag="atlas-heading"
         block(s,54,158,1812,2,line)
     }
     fun vertical(rows:List<View>) = rows.forEachIndexed { i,v ->

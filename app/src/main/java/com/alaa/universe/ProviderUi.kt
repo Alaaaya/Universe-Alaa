@@ -39,6 +39,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var indexedRepository:ProviderRepository?=null
     private var indexedRevision=-1L
     private var indexPending=false
+    private var indexFailed=false
     private var indexSerial=0
     private var stateRevision=0L
     private var orderRevision=0L
@@ -48,6 +49,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<ListKey,List<MediaEntry>>?)=size>8
     }
     private val pendingLists=mutableSetOf<ListKey>()
+    private val autoLoadKeys=mutableSetOf<Pair<String,String>>()
     private fun invalidateBrowseIndex(){
         indexSerial++;indexPending=false;browseIndex=null;indexedSnapshot=null;indexedRepository=null
         browseLists.clear();pendingLists.clear();currentList=emptyList()
@@ -61,7 +63,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val source=snapshot?:return false
         val target=repository
         val serial=++indexSerial
-        indexPending=true
+        indexPending=true;indexFailed=false
         val work={
             val visibility=runCatching{target.visibility()}.getOrNull()
             val built=BrowseIndex(source,{visibility?.allows(it)!=false},
@@ -70,7 +72,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         val install:(Triple<BrowseIndex,Long,Int>)->Unit={ (built,revision,ticket)->
             if(ticket==indexSerial){
-                indexPending=false
+                indexPending=false;indexFailed=false
                 if(!closed && snapshot===source && repository===target && (testMode||target.visibilityRevision==revision)){
                     browseIndex=built;indexedSnapshot=source;indexedRepository=target;indexedRevision=revision
                     browseLists.clear();pendingLists.clear()
@@ -82,7 +84,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         if(testMode)install(work()) else worker.execute{
             val result=runCatching{work()}
-            main.post{result.onSuccess(install).onFailure{if(serial==indexSerial){indexPending=false;toast(local("Catalogue unavailable. Please retry.","المكتبة غير متاحة. حاول مرة أخرى."))}}}
+            main.post{result.onSuccess(install).onFailure{if(serial==indexSerial){indexPending=false;indexFailed=true;toast(local("Catalogue unavailable. Please retry.","المكتبة غير متاحة. حاول مرة أخرى."));if(!closed&&!testMode)redrawBrowsePage()}}}
         }
         return indexReady()
     }
@@ -314,11 +316,12 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var fullscreenControls:FullscreenControls?=null
     private var fullscreenFavoriteItem:MediaEntry?=null
     private var statusView:TextView?=null
-    private fun statusCopy(message:String)=when(message){
-        "Loading stream…", "Buffering…"->local("Loading stream…","جارٍ تحميل البث…")
-        "Playback ended"->local(message,"انتهى البث")
-        "Unable to play this stream. Check connection or choose another item."->local(message,"تعذّر تشغيل البث. تحقّق من الاتصال أو اختر محتوى آخر.")
-        "Stream unavailable. Check playlist settings."->local(message,"البث غير متاح. تحقّق من إعدادات القائمة.")
+    private fun statusCopy(message:String)=when{
+        message.startsWith("Loading ")||message.startsWith("Reading playlist")||message.startsWith("Saving ")||message.startsWith("Connecting ")||message.startsWith("Fetching ")||message.startsWith("Downloading ")->local(message,"جارٍ تحميل القنوات…")
+        message=="Loading stream…"||message=="Buffering…"->local("Loading stream…","جارٍ تحميل البث…")
+        message=="Playback ended"->local(message,"انتهى البث")
+        message=="Unable to play this stream. Check connection or choose another item."->local(message,"تعذّر تشغيل البث. تحقّق من الاتصال أو اختر محتوى آخر.")
+        message=="Stream unavailable. Check playlist settings."->local(message,"البث غير متاح. تحقّق من إعدادات القائمة.")
         else->message
     }
     private fun bindStatus(view:TextView){statusView=view;renderStatus(playback.statusMessage)}
@@ -421,7 +424,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             background=PremiumDialogs.surface(context,0xff111629.toInt(),0xff6c5833.toInt())
             panelProgressView=this
         }
-        if(view.text.toString()!=message)view.text=message
+        val copy=statusCopy(message)
+        if(view.text.toString()!=copy)view.text=copy
         if(view.parent==null)screen.addView(view,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END).apply {
             val gap=PremiumDialogs.dp(context,16);bottomMargin=gap;marginEnd=gap
         })
@@ -973,37 +977,24 @@ class ProviderUi(private val screen:UniverseScreen) {
         val index=browseIndex!!
         val key=listKey()
         browseLists[key]?.let{return it}
-        if(!pendingLists.add(key))return emptyList()
         val scope=orderScope(false)
         val fav=if(category=="favorites")favorites.toSet() else emptySet()
         val recent=if(category=="recent")recents.toSet() else emptySet()
-        val serial=indexSerial
-        val work={
-            val values=index.select(key.kind,key.category,fav,recent)
-            val orderedValues=
-            if(BrowseIndex.isPacked(values))BrowseIndex.orderedPacked(values,key.draft?:mediaOrder.saved(scope))
-            else if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
-            else {
-                val available=values.map{it.id}
-                val ids=key.draft?.let{MediaOrder.merge(it,available)}?:mediaOrder.ids(scope,available)
-                BrowseIndex.ordered(values,ids)
-            }
-            if(key.kind=="live")BrowseIndex.indexLive(orderedValues) else orderedValues
+        // Synchronous: the heavy index was already built on the worker. Computing the
+        // select+order inline here (and caching it) removes the async round-trip whose
+        // dropped result used to strand the page on "جارٍ تحميل المكتبة…" forever.
+        val values=index.select(key.kind,key.category,fav,recent)
+        val orderedValues=
+        if(BrowseIndex.isPacked(values))BrowseIndex.orderedPacked(values,key.draft?:mediaOrder.saved(scope))
+        else if(key.kind!="live" && sortMode(key.kind)!="default")sortMedia(values,key.kind)
+        else {
+            val available=values.map{it.id}
+            val ids=key.draft?.let{MediaOrder.merge(it,available)}?:mediaOrder.ids(scope,available)
+            BrowseIndex.ordered(values,ids)
         }
-        val install:(List<MediaEntry>)->Unit={list->
-            if(serial==indexSerial){
-                pendingLists.remove(key)
-                if(indexReady()){
-                    browseLists[key]=list
-                    if(!testMode && key==listKey())redrawBrowsePage()
-                }
-            }
-        }
-        if(testMode)install(work()) else worker.execute{
-            val result=runCatching{work()}
-            main.post{result.onSuccess(install).onFailure{if(serial==indexSerial)pendingLists.remove(key)}}
-        }
-        return browseLists[key].orEmpty()
+        val list=if(key.kind=="live")BrowseIndex.indexLive(orderedValues) else orderedValues
+        browseLists[key]=list
+        return list
     }
     fun categories(){
         playback.stop();full=false;mode="live";category="";offset=0
@@ -1129,7 +1120,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             }else offset=(offset+step*count).coerceIn(0,maxOf(0,((currentList.size-1)/count)*count))
             browse(mode,categoryOnly)
         }
-        if(items.isEmpty())text(if(!indexReady()||listKey() in pendingLists)local("Loading…","جارٍ التحميل…") else local("No items in this category","لا يوجد محتوى في هذه الفئة"),if(harak)738 else 520,380,if(live)500 else 1000,100,34f)
+        if(items.isEmpty())text(if(indexFailed)local("Unavailable","غير متاحة. حاول مرة أخرى.") else if(!indexReady()||listKey() in pendingLists)local("Loading…","جارٍ التحميل…") else local("No items in this category","لا يوجد محتوى في هذه الفئة"),if(harak)738 else 520,380,if(live)500 else 1000,100,34f)
         if(live){
             val target=priorPreview?:PlayerView(context).apply{useController=false;isFocusable=false;descendantFocusability=ViewGroup.FOCUS_BLOCK_DESCENDANTS;tag="provider-preview"}
             val previewX=if(harak)1288 else if(screen.modern)1064 else 990
@@ -1150,8 +1141,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             playback.zap={delta->zap(delta)}
             open.nextFocusDownId=fav.id
         }
-        val range=if(items.isEmpty())"0 / ${currentList.size}" else "${offset+1}–${offset+items.size} / ${currentList.size}"
-        text(if(moving!=null)moveHint() else "$range   ·   "+local("Hold OK for options   ·   Back","اضغط مطوّلاً على OK للخيارات   ·   رجوع"),if(harak)738 else 490,1015,if(harak)1138 else 1380,45,24f)
+        if(currentList.isNotEmpty()||moving!=null){val range="${offset+1}–${offset+items.size} / ${currentList.size}"
+        text(if(moving!=null)moveHint() else "$range   ·   "+local("Hold OK for options   ·   Back","اضغط مطوّلاً على OK للخيارات   ·   رجوع"),if(harak)738 else 490,1015,if(harak)1138 else 1380,45,24f)}
         focus(nextCatFocus?.let{catRows.getOrNull(it)} ?: nextCardFocus?.let{cards.getOrNull(it.coerceAtMost(cards.lastIndex))} ?: previousFocus?.let{stage!!.findViewWithTag<View>(it)} ?: cards.firstOrNull() ?: catRows.firstOrNull())
         nextCatFocus=null;if(cards.isNotEmpty())nextCardFocus=null
     }
@@ -1284,7 +1275,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         vodLabel("UNIVERSE", 130, 28, 220, 44, 26f, Color.WHITE, true, false, false)
         val badge = vodLabel("ATLAS", 360, 32, 110, 36, 18f, Color.WHITE, true, true)
         badge.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14f; setColor(0xFF8B6CFF.toInt()) }
-        vodLabel(sectionTitle, 490, 30, 700, 48, 32f, Color.WHITE, true, false, false)
+        vodLabel(sectionTitle, 490, 30, 560, 48, 32f, Color.WHITE, true, false, false)
         val nav = listOf("مباشر" to "live", "أفلام" to "movie", "مسلسلات" to "series", "بحث" to "search")
         val navViews = nav.mapIndexed { i, (label, target) ->
             val v = TextView(context).apply {
@@ -1863,6 +1854,10 @@ class ProviderUi(private val screen:UniverseScreen) {
         val col=Atlas.GRID_COLUMNS
         val count=if(live)Atlas.LIVE_PAGE else Atlas.GRID_PAGE
         currentList=entries()
+        if(currentList.isEmpty() && indexReady() && !testMode && snapshot!=null && repository.login()?.m3uUrl.isNullOrBlank() && category!="favorites" && category!="recent"){
+            val target=if(category.isEmpty())cats.firstOrNull{it.id.isNotEmpty() && it.kind==mode} else cats.firstOrNull{it.id==category}
+            if(target!=null && autoLoadKeys.add(mode to target.id))loadOpenedCategory(target)
+        }
         catOffset=catOffset.coerceIn(0,maxOf(0,cats.size-Atlas.CAT_PAGE))
         offset=if(currentList.isEmpty())0 else offset.coerceIn(0,((currentList.size-1)/count)*count)
         val items=BrowseIndex.page(currentList,offset,count)
@@ -1882,7 +1877,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             val y=top+84*i
             val h=75
             val ordinal=(catOffset+i+1).toString().padStart(2,'0')
-            Atlas.row(s,title,xCat,y,Atlas.CATEGORY_W,h,29f,c.id==category,leftText=true){
+            val catSize=when{title.length>26->19f;title.length>20->22f;title.length>14->25f;else->29f}
+            Atlas.row(s,title,xCat,y,Atlas.CATEGORY_W,h,catSize,c.id==category,leftText=true){
                 category=c.id;offset=0;nextCatFocus=i;browse(kind);loadOpenedCategory(c)
             }.also{v->
                 v.tag="atlas-category-${c.id}"
@@ -1931,10 +1927,14 @@ class ProviderUi(private val screen:UniverseScreen) {
                     // Portrait 2:3 (160x240), centered — posters fully visible.
                     Atlas.poster(s,kind,offset+i,x+49,y+pad,160,240).apply{tag="atlas-poster-placeholder-"+e.id}
                     artwork(e,x+49,y+pad,160,240)
-                    Atlas.label(s,e.name,x+16,y+265,w-32,52,28f,Atlas.fg,true,right=false).apply{
+                    Atlas.label(s,VodBrowseStyles.displayTitle(e),x+16,y+265,w-32,52,28f,Atlas.fg,true,right=false).apply{
                         maxLines=2;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }
                     Atlas.label(s,if(kind=="movie")"فيلم" else "مسلسل",x+16,y+318,w-32,28,19f,Atlas.muted,right=false).importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    VodBrowseStyles.badgeFor(e)?.let{badge->
+                        val bw=(badge.length*15+24).coerceIn(64,170)
+                        Atlas.chip(s,badge,x+10,y+10,bw,36)
+                    }
                     // State-list ring avoids rebuilding a card on every D-pad movement.
                     v.background=android.graphics.drawable.StateListDrawable().apply{
                         addState(intArrayOf(android.R.attr.state_focused),Atlas.shape(0xff3b2b59.toInt(),22f,Atlas.mint,4))
@@ -1964,7 +1964,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         searchAction.nextFocusDownId=cards.firstOrNull()?.id?:categoryRows.firstOrNull()?.id?:back.id
         sortAction?.nextFocusDownId=cards.firstOrNull()?.id?:categoryRows.firstOrNull()?.id?:back.id
         categoryRows.firstOrNull()?.nextFocusUpId=searchAction.id
-        if(items.isEmpty())Atlas.label(s,if(!indexReady()||listKey() in pendingLists)"جارٍ تحميل المكتبة…" else "لا يوجد محتوى في هذه الفئة",if(live)xLive else 54,408,if(live)Atlas.LIVE_W else 1397,65,32f,Atlas.muted)
+        if(items.isEmpty())Atlas.label(s,if(indexFailed)"المكتبة غير متاحة. حاول مرة أخرى." else if(!indexReady()||listKey() in pendingLists)"جارٍ تحميل المكتبة…" else "لا يوجد محتوى في هذه الفئة",if(live)xLive else 54,408,if(live)Atlas.LIVE_W else 1397,65,32f,Atlas.muted)
         if(live){
             Atlas.section(s,"معاينة القناة",1019,169,847)
             Atlas.block(s,1019,top,847,760,Atlas.panel,27f,Atlas.line)
@@ -1988,7 +1988,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             bindStatus(Atlas.label(s,"",1042,918,795,46,23f,Atlas.muted,right=false))
             playback.zap={delta->zap(delta)}
         }
-        Atlas.label(s,if(moving!=null)"↑ ↓ انقل العنصر · OK حفظ · رجوع إلغاء" else "${if(items.isEmpty())0 else offset+1}–${offset+items.size} / ${currentList.size}",if(live)xLive else 464,997,if(live)Atlas.LIVE_W else 1397,44,25f,Atlas.muted,right=false)
+        if(currentList.isNotEmpty()||moving!=null)Atlas.label(s,if(moving!=null)"↑ ↓ انقل العنصر · OK حفظ · رجوع إلغاء" else "${offset+1}–${offset+items.size} / ${currentList.size}",if(live)xLive else 464,997,if(live)Atlas.LIVE_W else 1397,44,25f,Atlas.muted,right=false)
 
         s.swipe=swipe@{physicalX,_,dx,dy->
             if(kotlin.math.abs(dy)<kotlin.math.abs(dx) || (live && physicalX>985))return@swipe

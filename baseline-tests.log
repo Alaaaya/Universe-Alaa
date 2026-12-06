@@ -1,0 +1,661 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:processDebugResources
+> Task :app:compileDebugKotlin
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:13:26 'var systemUiVisibility: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:13:52 'static field SYSTEM_UI_FLAG_FULLSCREEN: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:14:18 'static field SYSTEM_UI_FLAG_HIDE_NAVIGATION: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:14:57 'static field SYSTEM_UI_FLAG_IMMERSIVE_STICKY: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:40:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:43:19 'var lastBack: Long' is deprecated. TV Back compatibility.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/HomeActivity.kt:44:9 'var lastBack: Long' is deprecated. TV Back compatibility.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/PremiumDialogs.kt:52:57 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/main/java/com/alaa/universe/ProviderUi.kt:807:68 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
+
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:compileDebugUnitTestKotlin
+e: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt:147:47 None of the following candidates is applicable:
+static fun shadowOf(p0: AbsListView!): ShadowAbsListView!
+static fun shadowOf(p0: AbsSpinner!): ShadowAbsSpinner!
+static fun shadowOf(p0: AccessibilityButtonController!): ShadowAccessibilityButtonController!
+static fun shadowOf(p0: AccessibilityManager!): ShadowAccessibilityManager!
+static fun shadowOf(p0: AccessibilityNodeInfo!): ShadowAccessibilityNodeInfo!
+static fun shadowOf(p0: AccessibilityRecord!): ShadowAccessibilityRecord!
+static fun shadowOf(p0: AccessibilityService!): ShadowAccessibilityService!
+static fun shadowOf(p0: AccessibilityWindowInfo!): ShadowAccessibilityWindowInfo!
+static fun shadowOf(p0: AccountManager!): ShadowAccountManager!
+static fun shadowOf(p0: Activity!): ShadowActivity!
+static fun shadowOf(p0: ActivityGroup!): ShadowActivityGroup!
+static fun shadowOf(p0: ActivityManager!): ShadowActivityManager!
+static fun <T : Adapter!> shadowOf(p0: AdapterView<T!>!): ShadowAdapterView<T!>!
+static fun shadowOf(p0: AlarmManager!): ShadowAlarmManager!
+static fun shadowOf(p0: AlertDialog!): ShadowAlertDialog!
+static fun shadowOf(p0: AppOpsManager!): ShadowAppOpsManager!
+static fun shadowOf(p0: ActivityManager.AppTask!): ShadowAppTask!
+static fun shadowOf(p0: AppWidgetHost!): ShadowAppWidgetHost!
+static fun shadowOf(p0: AppWidgetHostView!): ShadowAppWidgetHostView!
+static fun shadowOf(p0: AppWidgetManager!): ShadowAppWidgetManager!
+static fun shadowOf(p0: Application!): ShadowApplication!
+static fun <T : Any!> shadowOf(p0: ArrayAdapter<T!>!): ShadowArrayAdapter<T!>!
+static fun shadowOf(p0: AsyncQueryHandler!): ShadowAsyncQueryHandler!
+static fun shadowOf(p0: AudioEffect!): ShadowAudioEffect!
+static fun shadowOf(p0: AudioManager!): ShadowAudioManager!
+static fun shadowOf(p0: AudioRecord!): ShadowAudioRecord!
+static fun shadowOf(p0: AudioTrack!): ShadowAudioTrack!
+static fun shadowOf(p0: AutofillManager!): ShadowAutofillManager!
+static fun shadowOf(p0: BackupDataInput!): ShadowBackupDataInput!
+static fun shadowOf(p0: BackupDataOutput!): ShadowBackupDataOutput!
+static fun shadowOf(p0: BackupManager!): ShadowBackupManager!
+static fun shadowOf(p0: BaseAdapter!): ShadowBaseAdapter!
+static fun shadowOf(p0: BatteryManager!): ShadowBatteryManager!
+static fun shadowOf(p0: Binder!): ShadowBinder!
+static fun shadowOf(p0: BitmapDrawable!): ShadowBitmapDrawable!
+static fun shadowOf(p0: BitmapFactory!): ShadowBitmapFactory!
+static fun shadowOf(p0: BitmapRegionDecoder!): ShadowBitmapRegionDecoder!
+static fun shadowOf(p0: BluetoothA2dp!): ShadowBluetoothA2dp!
+static fun shadowOf(p0: BluetoothAdapter!): ShadowBluetoothAdapter!
+static fun shadowOf(p0: BluetoothDevice!): ShadowBluetoothDevice!
+static fun shadowOf(p0: BluetoothGatt!): ShadowBluetoothGatt!
+static fun shadowOf(p0: BluetoothGattServer!): ShadowBluetoothGattServer!
+static fun shadowOf(p0: BluetoothHeadset!): ShadowBluetoothHeadset!
+static fun shadowOf(p0: BluetoothLeAdvertiser!): ShadowBluetoothLeAdvertiser!
+static fun shadowOf(p0: BluetoothLeScanner!): ShadowBluetoothLeScanner!
+static fun shadowOf(p0: BluetoothManager!): ShadowBluetoothManager!
+static fun shadowOf(p0: BluetoothServerSocket!): ShadowBluetoothServerSocket!
+static fun shadowOf(p0: BluetoothSocket!): ShadowBluetoothSocket!
+static fun shadowOf(p0: BroadcastReceiver.PendingResult!): ShadowBroadcastPendingResult!
+static fun shadowOf(p0: BroadcastReceiver!): ShadowBroadcastReceiver!
+static fun shadowOf(p0: Build!): ShadowBuild!
+static fun shadowOf(p0: Call!): ShadowCall!
+static fun shadowOf(p0: Call.RttCall!): ShadowCall.ShadowRttCall!
+static fun shadowOf(p0: CallLog.Calls!): ShadowCallLogCalls!
+static fun shadowOf(p0: CallRedirectionService!): ShadowCallRedirectionService!
+static fun shadowOf(p0: CallScreeningService!): ShadowCallScreeningService!
+static fun shadowOf(p0: CamcorderProfile!): ShadowCamcorderProfile!
+static fun shadowOf(p0: Camera!): ShadowCamera!
+static fun shadowOf(p0: Camera.Parameters!): ShadowCamera.ShadowParameters!
+static fun shadowOf(p0: CameraCharacteristics!): ShadowCameraCharacteristics!
+static fun shadowOf(p0: CameraManager!): ShadowCameraManager!
+static fun shadowOf(p0: CaptioningManager!): ShadowCaptioningManager!
+static fun shadowOf(p0: CaptureRequest.Builder!): ShadowCaptureRequestBuilder!
+static fun shadowOf(p0: CaptureResult!): ShadowCaptureResult!
+static fun shadowOf(p0: CardEmulation!): ShadowCardEmulation!
+static fun shadowOf(p0: CarrierConfigManager!): ShadowCarrierConfigManager!
+static fun shadowOf(p0: ClipboardManager!): ShadowClipboardManager!
+static fun shadowOf(p0: MediaCodecInfo.CodecCapabilities!): ShadowCodecCapabilities!
+static fun shadowOf(p0: Color!): ShadowColor!
+static fun shadowOf(p0: ColorSpace.Rgb!): ShadowColorSpaceRgb!
+static fun shadowOf(p0: CompanionDeviceManager!): ShadowCompanionDeviceManager!
+static fun shadowOf(p0: CompoundButton!): ShadowCompoundButton!
+static fun shadowOf(p0: Connection!): ShadowConnection!
+static fun shadowOf(p0: ConnectivityManager!): ShadowConnectivityManager!
+static fun shadowOf(p0: ContentProvider!): ShadowContentProvider!
+static fun shadowOf(p0: ContentProviderClient!): ShadowContentProviderClient!
+static fun shadowOf(p0: ContentProviderOperation!): ShadowContentProviderOperation!
+static fun shadowOf(p0: ContentProviderResult!): ShadowContentProviderResult!
+static fun shadowOf(p0: ContentResolver!): ShadowContentResolver!
+static fun shadowOf(p0: ContentUris!): ShadowContentUris!
+static fun shadowOf(p0: ContextThemeWrapper!): ShadowContextThemeWrapper!
+static fun shadowOf(p0: ContextWrapper!): ShadowContextWrapper!
+static fun shadowOf(p0: CookieManager!): ShadowCookieManager!
+static fun shadowOf(p0: CookieSyncManager!): ShadowCookieSyncManager!
+static fun shadowOf(p0: CountDownTimer!): ShadowCountDownTimer!
+static fun shadowOf(p0: CrossProfileApps!): ShadowCrossProfileApps!
+static fun shadowOf(p0: CursorWrapper!): ShadowCursorWrapper!
+static fun shadowOf(p0: DatePickerDialog!): ShadowDatePickerDialog!
+static fun shadowOf(p0: Debug!): ShadowDebug!
+static fun shadowOf(p0: DevicePolicyManager!): ShadowDevicePolicyManager!
+static fun shadowOf(p0: DexFile!): ShadowDexFile!
+static fun shadowOf(p0: Dialog!): ShadowDialog!
+static fun shadowOf(p0: DiscoverySession!): ShadowDiscoverySession!
+static fun shadowOf(p0: Display!): ShadowDisplay!
+static fun shadowOf(p0: DisplayManager!): ShadowDisplayManager!
+static fun shadowOf(p0: DownloadManager!): ShadowDownloadManager!
+static fun shadowOf(p0: DownloadManager.Query!): ShadowDownloadManager.ShadowQuery!
+static fun shadowOf(p0: DownloadManager.Request!): ShadowDownloadManager.ShadowRequest!
+static fun shadowOf(p0: Drawable!): ShadowDrawable!
+static fun shadowOf(p0: DropBoxManager!): ShadowDropBoxManager!
+static fun shadowOf(p0: DynamicsProcessing!): ShadowDynamicsProcessing!
+static fun shadowOf(p0: EGL14!): ShadowEGL14!
+static fun shadowOf(p0: EdgeEffect!): ShadowEdgeEffect!
+static fun shadowOf(p0: Environment!): ShadowEnvironment!
+static fun shadowOf(p0: EuiccManager!): ShadowEuiccManager!
+static fun shadowOf(p0: EventLog!): ShadowEventLog!
+static fun shadowOf(p0: EventLog.Event!): ShadowEventLog.ShadowEvent!
+static fun shadowOf(p0: FileObserver!): ShadowFileObserver!
+static fun shadowOf(p0: Filter!): ShadowFilter!
+static fun shadowOf(p0: FingerprintManager!): ShadowFingerprintManager!
+static fun shadowOf(p0: Font!): ShadowFont!
+static fun shadowOf(p0: Font.Builder!): ShadowFontBuilder!
+static fun shadowOf(p0: FontsContract!): ShadowFontsContract!
+static fun shadowOf(p0: FontFamily!): ShadowFontsFontFamily!
+static fun shadowOf(p0: FontFamily.Builder!): ShadowFontsFontFamily.ShadowFontsFontFamilyBuilder!
+static fun shadowOf(p0: GLES20!): ShadowGLES20!
+static fun shadowOf(p0: GLSurfaceView!): ShadowGLSurfaceView!
+static fun shadowOf(p0: Geocoder!): ShadowGeocoder!
+static fun shadowOf(p0: GestureDetector!): ShadowGestureDetector!
+static fun shadowOf(p0: GradientDrawable!): ShadowGradientDrawable!
+static fun shadowOf(p0: HardwareBuffer!): ShadowHardwareBuffer!
+static fun shadowOf(p0: HttpResponseCache!): ShadowHttpResponseCache!
+static fun shadowOf(p0: Icon!): ShadowIcon!
+static fun shadowOf(p0: ImageReader!): ShadowImageReader!
+static fun shadowOf(p0: InCallService!): ShadowInCallService!
+static fun shadowOf(p0: InputDevice!): ShadowInputDevice!
+static fun shadowOf(p0: InputEvent!): ShadowInputEvent!
+static fun shadowOf(p0: InputManager!): ShadowInputManager!
+static fun shadowOf(p0: InputMethodManager!): ShadowInputMethodManager!
+static fun shadowOf(p0: Instrumentation!): ShadowInstrumentation!
+static fun shadowOf(p0: Intent!): ShadowIntent!
+static fun shadowOf(p0: IntentService!): ShadowIntentService!
+static fun shadowOf(p0: IsoDep!): ShadowIsoDep!
+static fun shadowOf(p0: JobScheduler!): ShadowJobScheduler!
+static fun shadowOf(p0: JobService!): ShadowJobService!
+static fun shadowOf(p0: JsPromptResult!): ShadowJsPromptResult!
+static fun shadowOf(p0: JsResult!): ShadowJsResult!
+static fun shadowOf(p0: KeyCharacterMap!): ShadowKeyCharacterMap!
+static fun shadowOf(p0: KeyEvent!): ShadowKeyEvent!
+static fun shadowOf(p0: KeyguardManager!): ShadowKeyguardManager!
+static fun shadowOf(p0: KeyguardManager.KeyguardLock!): ShadowKeyguardManager.ShadowKeyguardLock!
+static fun shadowOf(p0: LauncherApps!): ShadowLauncherApps!
+static fun shadowOf(p0: Typeface.Builder!): ShadowLegacyTypeface.ShadowBuilder!
+static fun shadowOf(p0: LinearLayout!): ShadowLinearLayout!
+static fun shadowOf(p0: LinkMovementMethod!): ShadowLinkMovementMethod!
+static fun shadowOf(p0: ListPopupWindow!): ShadowListPopupWindow!
+static fun shadowOf(p0: ListView!): ShadowListView!
+static fun shadowOf(p0: LocaleList!): ShadowLocaleList!
+static fun shadowOf(p0: LocationManager!): ShadowLocationManager!
+static fun shadowOf(p0: Log!): ShadowLog!
+static fun shadowOf(p0: AccessibilityService.MagnificationController!): ShadowMagnificationController!
+static fun shadowOf(p0: MediaActionSound!): ShadowMediaActionSound!
+static fun shadowOf(p0: MediaCodec!): ShadowMediaCodec!
+static fun shadowOf(p0: MediaCodecList!): ShadowMediaCodecList!
+static fun shadowOf(p0: MediaController!): ShadowMediaController!
+static fun shadowOf(p0: MediaExtractor!): ShadowMediaExtractor!
+static fun shadowOf(p0: MediaMetadataRetriever!): ShadowMediaMetadataRetriever!
+static fun shadowOf(p0: MediaMuxer!): ShadowMediaMuxer!
+static fun shadowOf(p0: MediaPlayer!): ShadowMediaPlayer!
+static fun shadowOf(p0: MediaRecorder!): ShadowMediaRecorder!
+static fun shadowOf(p0: MediaRouter!): ShadowMediaRouter!
+static fun shadowOf(p0: MediaScannerConnection!): ShadowMediaScannerConnection!
+static fun shadowOf(p0: MediaSession!): ShadowMediaSession!
+static fun shadowOf(p0: MediaSessionManager!): ShadowMediaSessionManager!
+static fun shadowOf(p0: MediaStore!): ShadowMediaStore!
+static fun shadowOf(p0: MediaStore.Images!): ShadowMediaStore.ShadowImages!
+static fun shadowOf(p0: MediaStore.Images.Media!): ShadowMediaStore.ShadowImages.ShadowMedia!
+static fun shadowOf(p0: MediaStore.Images.Thumbnails!): ShadowMediaStore.ShadowImages.ShadowThumbnails!
+static fun shadowOf(p0: MediaStore.Video!): ShadowMediaStore.ShadowVideo!
+static fun shadowOf(p0: MediaStore.Video.Thumbnails!): ShadowMediaStore.ShadowVideo.ShadowThumbnails!
+static fun shadowOf(p0: Messenger!): ShadowMessenger!
+static fun shadowOf(p0: MimeTypeMap!): ShadowMimeTypeMap!
+static fun shadowOf(p0: MotionEvent!): ShadowMotionEvent!
+static fun shadowOf(p0: Network!): ShadowNetwork!
+static fun shadowOf(p0: NetworkCapabilities!): ShadowNetworkCapabilities!
+static fun shadowOf(p0: NetworkInfo!): ShadowNetworkInfo!
+static fun shadowOf(p0: NfcAdapter!): ShadowNfcAdapter!
+static fun shadowOf(p0: NinePatch!): ShadowNinePatch!
+static fun shadowOf(p0: Notification!): ShadowNotification!
+static fun shadowOf(p0: NotificationListenerService!): ShadowNotificationListenerService!
+static fun shadowOf(p0: NotificationManager!): ShadowNotificationManager!
+static fun shadowOf(p0: NsdManager!): ShadowNsdManager!
+static fun shadowOf(p0: NumberPicker!): ShadowNumberPicker!
+static fun shadowOf(p0: Matrix!): ShadowOpenGLMatrix!
+static fun shadowOf(p0: Os!): ShadowOs!
+static fun shadowOf(p0: OsConstants!): ShadowOsConstants!
+static fun shadowOf(p0: PackageInstaller!): ShadowPackageInstaller!
+static fun shadowOf(p0: PackageInstaller.Session!): ShadowPackageInstaller.ShadowSession!
+static fun shadowOf(p0: PackageInstaller.SessionInfo!): ShadowPackageInstaller.ShadowSessionInfo!
+static fun shadowOf(p0: PackageManager!): ShadowPackageManager!
+static fun shadowOf(p0: Paint!): ShadowPaint!
+static fun shadowOf(p0: PaintDrawable!): ShadowPaintDrawable!
+static fun shadowOf(p0: Parcel!): ShadowParcel!
+static fun shadowOf(p0: ParcelFileDescriptor!): ShadowParcelFileDescriptor!
+static fun shadowOf(p0: PathMeasure!): ShadowPathMeasure!
+static fun shadowOf(p0: PeerHandle!): ShadowPeerHandle!
+static fun shadowOf(p0: PendingIntent!): ShadowPendingIntent!
+static fun shadowOf(p0: Picture!): ShadowPicture!
+static fun shadowOf(p0: PixelCopy!): ShadowPixelCopy!
+static fun shadowOf(p0: PopupMenu!): ShadowPopupMenu!
+static fun shadowOf(p0: PopupWindow!): ShadowPopupWindow!
+static fun shadowOf(p0: PorterDuffColorFilter!): ShadowPorterDuffColorFilter!
+static fun shadowOf(p0: PowerManager!): ShadowPowerManager!
+static fun shadowOf(p0: PowerManager.WakeLock!): ShadowPowerManager.ShadowWakeLock!
+static fun shadowOf(p0: Preference!): ShadowPreference!
+static fun shadowOf(p0: Process!): ShadowProcess!
+static fun shadowOf(p0: ProgressDialog!): ShadowProgressDialog!
+static fun shadowOf(p0: RangingResult!): ShadowRangingResult!
+static fun shadowOf(p0: NotificationListenerService.Ranking!): ShadowRanking!
+static fun shadowOf(p0: Region!): ShadowRegion!
+static fun <E : IInterface!> shadowOf(p0: RemoteCallbackList<E!>!): ShadowRemoteCallbackList<E!>!
+static fun shadowOf(p0: Resources!): ShadowResources!
+static fun shadowOf(p0: Resources.NotFoundException!): ShadowResources.ShadowNotFoundException!
+static fun shadowOf(p0: RestrictionsManager!): ShadowRestrictionsManager!
+static fun shadowOf(p0: ResultReceiver!): ShadowResultReceiver!
+static fun shadowOf(p0: RingtoneManager!): ShadowRingtoneManager!
+static fun shadowOf(p0: RoleManager!): ShadowRoleManager!
+static fun shadowOf(p0: SQLiteOpenHelper!): ShadowSQLiteOpenHelper!
+static fun shadowOf(p0: ScaleGestureDetector!): ShadowScaleGestureDetector!
+static fun shadowOf(p0: ScrollView!): ShadowScrollView!
+static fun shadowOf(p0: SearchManager!): ShadowSearchManager!
+static fun shadowOf(p0: SeekBar!): ShadowSeekBar!
+static fun shadowOf(p0: Sensor!): ShadowSensor!
+static fun shadowOf(p0: SensorManager!): ShadowSensorManager!
+static fun shadowOf(p0: Service!): ShadowService!
+static fun shadowOf(p0: Settings!): ShadowSettings!
+static fun shadowOf(p0: Settings.Global!): ShadowSettings.ShadowGlobal!
+static fun shadowOf(p0: Settings.Secure!): ShadowSettings.ShadowSecure!
+static fun shadowOf(p0: Settings.System!): ShadowSettings.ShadowSystem!
+static fun shadowOf(p0: ShortcutManager!): ShadowShortcutManager!
+static fun shadowOf(p0: SigningInfo!): ShadowSigningInfo!
+static fun shadowOf(p0: SliceManager!): ShadowSliceManager!
+static fun shadowOf(p0: SmsManager!): ShadowSmsManager!
+static fun shadowOf(p0: AccessibilityService.SoftKeyboardController!): ShadowSoftKeyboardController!
+static fun shadowOf(p0: SoundPool!): ShadowSoundPool!
+static fun shadowOf(p0: SpeechRecognizer!): ShadowSpeechRecognizer!
+static fun shadowOf(p0: SslErrorHandler!): ShadowSslErrorHandler!
+static fun shadowOf(p0: StatFs!): ShadowStatFs!
+static fun shadowOf(p0: StateListDrawable!): ShadowStateListDrawable!
+static fun shadowOf(p0: StaticLayout!): ShadowStaticLayout!
+static fun shadowOf(p0: StatsLog!): ShadowStatsLog!
+static fun shadowOf(p0: StorageManager!): ShadowStorageManager!
+static fun shadowOf(p0: StorageStatsManager!): ShadowStorageStatsManager!
+static fun shadowOf(p0: StrictMode.VmPolicy!): ShadowStrictModeVmPolicy!
+static fun shadowOf(p0: SubscriptionManager!): ShadowSubscriptionManager!
+static fun shadowOf(p0: Surface!): ShadowSurface!
+static fun shadowOf(p0: SurfaceTexture!): ShadowSurfaceTexture!
+static fun shadowOf(p0: SurfaceView!): ShadowSurfaceView!
+static fun shadowOf(p0: SystemHealthManager!): ShadowSystemHealthManager!
+static fun shadowOf(p0: TabActivity!): ShadowTabActivity!
+static fun shadowOf(p0: TabHost!): ShadowTabHost!
+static fun shadowOf(p0: TabHost.TabSpec!): ShadowTabHost.ShadowTabSpec!
+static fun shadowOf(p0: TabWidget!): ShadowTabWidget!
+static fun shadowOf(p0: TelecomManager!): ShadowTelecomManager!
+static fun shadowOf(p0: Telephony!): ShadowTelephony!
+static fun shadowOf(p0: Telephony.Sms!): ShadowTelephony.ShadowSms!
+static fun shadowOf(p0: TelephonyManager!): ShadowTelephonyManager!
+static fun shadowOf(p0: TextToSpeech!): ShadowTextToSpeech!
+static fun shadowOf(p0: TextUtils!): ShadowTextUtils!
+static fun shadowOf(p0: TextView!): ShadowTextView!
+static fun shadowOf(p0: Tile!): ShadowTile!
+static fun shadowOf(p0: TileService!): ShadowTileService!
+static fun shadowOf(p0: Time!): ShadowTime!
+static fun shadowOf(p0: TimePickerDialog!): ShadowTimePickerDialog!
+static fun shadowOf(p0: Toast!): ShadowToast!
+static fun shadowOf(p0: ToneGenerator!): ShadowToneGenerator!
+static fun shadowOf(p0: TotalCaptureResult!): ShadowTotalCaptureResult!
+static fun shadowOf(p0: TouchDelegate!): ShadowTouchDelegate!
+static fun shadowOf(p0: Trace!): ShadowTrace!
+static fun shadowOf(p0: TrafficStats!): ShadowTrafficStats!
+static fun shadowOf(p0: MediaController.TransportControls!): ShadowTransportControls!
+static fun shadowOf(p0: UiModeManager!): ShadowUIModeManager!
+static fun shadowOf(p0: UiAutomation!): ShadowUiAutomation!
+static fun shadowOf(p0: UsageStatsManager!): ShadowUsageStatsManager!
+static fun shadowOf(p0: UsbDeviceConnection!): ShadowUsbDeviceConnection!
+static fun shadowOf(p0: UsbManager!): ShadowUsbManager!
+static fun shadowOf(p0: UsbRequest!): ShadowUsbRequest!
+static fun shadowOf(p0: UserManager!): ShadowUserManager!
+static fun shadowOf(p0: ValueAnimator!): ShadowValueAnimator!
+static fun shadowOf(p0: VectorDrawable!): ShadowVectorDrawable!
+static fun shadowOf(p0: VelocityTracker!): ShadowVelocityTracker!
+static fun shadowOf(p0: Vibrator!): ShadowVibrator!
+static fun shadowOf(p0: VideoView!): ShadowVideoView!
+static fun shadowOf(p0: View!): ShadowView!
+static fun shadowOf(p0: ViewAnimator!): ShadowViewAnimator!
+static fun shadowOf(p0: ViewConfiguration!): ShadowViewConfiguration!
+static fun shadowOf(p0: ViewGroup!): ShadowViewGroup!
+static fun shadowOf(p0: VisualVoicemailSms!): ShadowVisualVoicemailSms!
+static fun shadowOf(p0: VisualVoicemailService.VisualVoicemailTask!): ShadowVisualVoicemailTask!
+static fun shadowOf(p0: Visualizer!): ShadowVisualizer!
+static fun shadowOf(p0: VoiceInteractionService!): ShadowVoiceInteractionService!
+static fun shadowOf(p0: VoiceInteractionSession!): ShadowVoiceInteractionSession!
+static fun shadowOf(p0: VoiceInteractor!): ShadowVoiceInteractor!
+static fun shadowOf(p0: VpnService!): ShadowVpnService!
+static fun shadowOf(p0: WallpaperManager!): ShadowWallpaperManager!
+static fun shadowOf(p0: WebSettings!): ShadowWebSettings!
+static fun shadowOf(p0: WebStorage!): ShadowWebStorage!
+static fun shadowOf(p0: WebView!): ShadowWebView!
+static fun shadowOf(p0: WebViewDatabase!): ShadowWebViewDatabase!
+static fun shadowOf(p0: WifiAwareManager!): ShadowWifiAwareManager!
+static fun shadowOf(p0: WifiConfiguration!): ShadowWifiConfiguration!
+static fun shadowOf(p0: WifiInfo!): ShadowWifiInfo!
+static fun shadowOf(p0: WifiManager!): ShadowWifiManager!
+static fun shadowOf(p0: WifiManager.MulticastLock!): ShadowWifiManager.ShadowMulticastLock!
+static fun shadowOf(p0: WifiManager.WifiLock!): ShadowWifiManager.ShadowWifiLock!
+static fun shadowOf(p0: WifiP2pGroup!): ShadowWifiP2pGroup!
+static fun shadowOf(p0: WifiP2pManager!): ShadowWifiP2pManager!
+static fun shadowOf(p0: WifiRttManager!): ShadowWifiRttManager!
+static fun shadowOf(p0: Window!): ShadowWindow!
+static fun shadowOf(p0: WindowManager!): ShadowWindowManager!
+static fun shadowOf(p0: ZoomButtonsController!): ShadowZoomButtonsController!
+static fun shadowOf(p0: PropertyValuesHolder!): ShadowNativePropertyValuesHolder!
+static fun shadowOf(p0: AssetManager!): ShadowNativeAssetManager!
+static fun shadowOf(p0: AssetManager.AssetInputStream!): ShadowNativeAssetInputStream!
+static fun shadowOf(p0: CursorWindow!): ShadowCursorWindow!
+static fun shadowOf(p0: Bitmap!): ShadowBitmap!
+static fun shadowOf(p0: BitmapShader!): ShadowNativeBitmapShader!
+static fun shadowOf(p0: BlendModeColorFilter!): ShadowNativeBlendModeColorFilter!
+static fun shadowOf(p0: BlurMaskFilter!): ShadowNativeBlurMaskFilter!
+static fun shadowOf(p0: Canvas!): ShadowCanvas!
+static fun shadowOf(p0: ColorFilter!): ShadowNativeColorFilter!
+static fun shadowOf(p0: ColorMatrixColorFilter!): ShadowNativeColorMatrixColorFilter!
+static fun shadowOf(p0: ComposePathEffect!): ShadowNativeComposePathEffect!
+static fun shadowOf(p0: ComposeShader!): ShadowNativeComposeShader!
+static fun shadowOf(p0: CornerPathEffect!): ShadowNativeCornerPathEffect!
+static fun shadowOf(p0: DashPathEffect!): ShadowNativeDashPathEffect!
+static fun shadowOf(p0: DiscretePathEffect!): ShadowNativeDiscretePathEffect!
+static fun shadowOf(p0: EmbossMaskFilter!): ShadowNativeEmbossMaskFilter!
+static fun shadowOf(p0: HardwareRenderer!): ShadowNativeHardwareRenderer!
+static fun shadowOf(p0: ImageDecoder!): ShadowNativeImageDecoder!
+static fun shadowOf(p0: Interpolator!): ShadowNativeInterpolator!
+static fun shadowOf(p0: LightingColorFilter!): ShadowNativeLightingColorFilter!
+static fun shadowOf(p0: LinearGradient!): ShadowNativeLinearGradient!
+static fun shadowOf(p0: MaskFilter!): ShadowNativeMaskFilter!
+static fun shadowOf(p0: Matrix!): ShadowMatrix!
+static fun shadowOf(p0: Path!): ShadowPath!
+static fun shadowOf(p0: PathDashPathEffect!): ShadowNativePathDashPathEffect!
+static fun shadowOf(p0: PathEffect!): ShadowNativePathEffect!
+static fun shadowOf(p0: RadialGradient!): ShadowNativeRadialGradient!
+static fun shadowOf(p0: RecordingCanvas!): ShadowNativeRecordingCanvas!
+static fun shadowOf(p0: RegionIterator!): ShadowNativeRegionIterator!
+static fun shadowOf(p0: RenderNode!): ShadowNativeRenderNode!
+static fun shadowOf(p0: Shader!): ShadowNativeShader!
+static fun shadowOf(p0: SumPathEffect!): ShadowNativeSumPathEffect!
+static fun shadowOf(p0: SweepGradient!): ShadowNativeSweepGradient!
+static fun shadowOf(p0: Typeface!): ShadowTypeface!
+static fun shadowOf(p0: Typeface.CustomFallbackBuilder!): ShadowLegacyTypeface.ShadowCustomFallbackBuilder!
+static fun shadowOf(p0: AnimatedImageDrawable!): ShadowNativeAnimatedImageDrawable!
+static fun shadowOf(p0: AnimatedVectorDrawable!): ShadowNativeAnimatedVectorDrawable!
+static fun shadowOf(p0: LineBreaker!): ShadowNativeLineBreaker!
+static fun shadowOf(p0: MeasuredText!): ShadowNativeMeasuredText!
+static fun shadowOf(p0: MeasuredText.Builder!): ShadowNativeMeasuredText.ShadowNativeMeasuredTextBuilder!
+static fun shadowOf(p0: Looper!): ShadowLooper!
+static fun shadowOf(p0: Message!): ShadowMessage!
+static fun shadowOf(p0: MessageQueue!): ShadowMessageQueue!
+static fun shadowOf(p0: SystemClock!): ShadowSystemClock!
+e: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt:147:100 Unresolved reference 'queue'.
+e: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/MoviePlaybackTest.kt:78:47 Unresolved reference 'mediaType'.
+
+> Task :app:compileDebugUnitTestKotlin FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileDebugUnitTestKotlin'.
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
+	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:40)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
+	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
+	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
+	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
+	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
+	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
+	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
+	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
+	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+Caused by: org.gradle.workers.internal.DefaultWorkerExecutor$WorkExecutionException: A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+	at org.gradle.workers.internal.DefaultWorkerExecutor$WorkItemExecution.waitForCompletion(DefaultWorkerExecutor.java:287)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.lambda$waitForItemsAndGatherFailures$2(DefaultAsyncWorkTracker.java:130)
+	at org.gradle.internal.Factories$1.create(Factories.java:31)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLocks(DefaultWorkerLeaseService.java:335)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLocks(DefaultWorkerLeaseService.java:318)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withoutLock(DefaultWorkerLeaseService.java:323)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForItemsAndGatherFailures(DefaultAsyncWorkTracker.java:126)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForItemsAndGatherFailures(DefaultAsyncWorkTracker.java:92)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForAll(DefaultAsyncWorkTracker.java:78)
+	at org.gradle.internal.work.DefaultAsyncWorkTracker.waitForCompletion(DefaultAsyncWorkTracker.java:66)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$3.run(TaskExecution.java:252)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:29)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:26)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.run(DefaultBuildOperationRunner.java:47)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeAction(TaskExecution.java:229)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeActions(TaskExecution.java:212)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeWithPreviousOutputFiles(TaskExecution.java:195)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.execute(TaskExecution.java:162)
+	at org.gradle.internal.execution.steps.ExecuteStep.executeInternal(ExecuteStep.java:105)
+	at org.gradle.internal.execution.steps.ExecuteStep.access$000(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:59)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:56)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:56)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.CancelExecutionStep.execute(CancelExecutionStep.java:42)
+	at org.gradle.internal.execution.steps.TimeoutStep.executeWithoutTimeout(TimeoutStep.java:75)
+	at org.gradle.internal.execution.steps.TimeoutStep.execute(TimeoutStep.java:55)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:50)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:28)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:67)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:37)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:61)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:26)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:69)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:46)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:40)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:29)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithoutCache(BuildCacheStep.java:189)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$execute$1(BuildCacheStep.java:75)
+	at org.gradle.internal.Either$Right.fold(Either.java:175)
+	at org.gradle.internal.execution.caching.CachingState.fold(CachingState.java:62)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:73)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:48)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:46)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:35)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.executeBecause(SkipUpToDateStep.java:75)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.lambda$execute$2(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:35)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:37)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:27)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:49)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:27)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:71)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:39)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:65)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:36)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:107)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:56)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:64)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:43)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.executeWithNonEmptySources(AbstractSkipEmptyWorkStep.java:125)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:61)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:36)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedStep.execute(MarkSnapshottingInputsStartedStep.java:38)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:36)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:23)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:75)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:41)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.lambda$execute$0(AssignMutableWorkspaceStep.java:35)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$4.withWorkspace(TaskExecution.java:289)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:31)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:22)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:40)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:23)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.lambda$execute$2(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:39)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:46)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:34)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:48)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:35)
+	at org.gradle.internal.execution.impl.DefaultExecutionEngine$1.execute(DefaultExecutionEngine.java:61)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:127)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:40)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
+	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
+	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
+	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
+	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
+	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
+	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
+	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
+	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+Caused by: org.jetbrains.kotlin.gradle.tasks.CompilationErrorException: Compilation error. See log for more details
+	at org.jetbrains.kotlin.gradle.tasks.TasksUtilsKt.throwExceptionIfCompilationFailed(tasksUtils.kt:21)
+	at org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.run(GradleKotlinCompilerWork.kt:119)
+	at org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction.execute(GradleCompilerRunnerWithWorkers.kt:74)
+	at org.gradle.workers.internal.DefaultWorkerServer.execute(DefaultWorkerServer.java:63)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:66)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1$1.create(NoIsolationWorkerFactory.java:62)
+	at org.gradle.internal.classloader.ClassLoaderUtils.executeInClassloader(ClassLoaderUtils.java:100)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.lambda$execute$0(NoIsolationWorkerFactory.java:62)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:44)
+	at org.gradle.workers.internal.AbstractWorker$1.call(AbstractWorker.java:41)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:209)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:204)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:66)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:166)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:59)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:53)
+	at org.gradle.workers.internal.AbstractWorker.executeWrappedInBuildOperation(AbstractWorker.java:41)
+	at org.gradle.workers.internal.NoIsolationWorkerFactory$1.execute(NoIsolationWorkerFactory.java:59)
+	at org.gradle.workers.internal.DefaultWorkerExecutor.lambda$submitWork$0(DefaultWorkerExecutor.java:174)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runExecution(DefaultConditionalExecutionQueue.java:194)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.access$700(DefaultConditionalExecutionQueue.java:127)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner$1.run(DefaultConditionalExecutionQueue.java:169)
+	at org.gradle.internal.Factories$1.create(Factories.java:31)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:132)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.runBatch(DefaultConditionalExecutionQueue.java:164)
+	at org.gradle.internal.work.DefaultConditionalExecutionQueue$ExecutionRunner.run(DefaultConditionalExecutionQueue.java:133)
+	... 2 more
+
+
+BUILD FAILED in 2m 5s
+19 actionable tasks: 9 executed, 10 up-to-date

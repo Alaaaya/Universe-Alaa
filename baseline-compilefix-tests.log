@@ -1,0 +1,100 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.12/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/CategorySelectionUiTest.kt:64:48 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/CategorySelectionUiTest.kt:75:49 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/CategorySelectionUiTest.kt:83:54 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/FullscreenControlsTest.kt:117:78 'var view: View?' is deprecated. Deprecated in Java.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/PanelIntegrationTest.kt:77:71 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/ProviderRepositoryTest.kt:66:72 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'File?'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/SeriesMoviesSelectionUiTest.kt:64:48 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/SeriesMoviesSelectionUiTest.kt:75:49 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+w: file:///home/user/workspace/Universe-Alaa/app/src/test/java/com/alaa/universe/SeriesMoviesSelectionUiTest.kt:83:54 Unchecked cast of 'Any?' to 'List<MediaEntry>'.
+
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:compileDebugUnitTestJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:generateDebugUnitTestConfig
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+
+> Task :app:testDebugUnitTest
+
+HideCategoriesManualTest > hideSkipsFetchingFasterLoading FAILED
+    java.lang.IllegalStateException at HideCategoriesManualTest.kt:94
+
+HideCategoriesManualTest > hidePersistsAndExcludesAndUnhideRestores FAILED
+    java.lang.IllegalStateException at HideCategoriesManualTest.kt:48
+
+HideCategoriesManualTest > longPressMenuOffersMoveAndHide_forCategories FAILED
+    java.lang.IllegalStateException at HideCategoriesManualTest.kt:163
+
+HideCategoriesManualTest > providerUiHidesCategoryRowAndSettingsListsIt FAILED
+    java.lang.IllegalStateException at HideCategoriesManualTest.kt:118
+
+MoviePlaybackTest > liveAndEpisodeMimeUnchanged FAILED
+    java.lang.IllegalStateException at MoviePlaybackTest.kt:83
+
+MoviePlaybackTest > vodInfoOverridesExtensionAndStreamUrlFollows FAILED
+    java.lang.IllegalStateException at MoviePlaybackTest.kt:53
+
+MoviePlaybackTest > movieStreamUrlUsesExtensionAndMime FAILED
+    java.lang.IllegalStateException at MoviePlaybackTest.kt:27
+
+MoviePlaybackTest > movieStreamUrlHonorsUppercaseExtensionLowercaseAndLiveTs FAILED
+    java.lang.IllegalStateException at MoviePlaybackTest.kt:47
+
+MoviePlaybackTest > oneShotRetrySwapsMp4MkvAndPersists FAILED
+    java.lang.IllegalStateException at MoviePlaybackTest.kt:68
+
+MoviesCategoryLoadTest > moviesPluralMembershipLoads FAILED
+    java.lang.IllegalStateException at MoviesCategoryLoadTest.kt:38
+
+MoviesCategoryLoadTest > loadCategoryEntriesVodPlural FAILED
+    java.lang.AssertionError at MoviesCategoryLoadTest.kt:65
+
+ProviderReorderTest > longPressMenuOffersMoveAndFavoriteToggleAndCategoryMoveOnly FAILED
+    java.lang.AssertionError at ProviderReorderTest.kt:177
+
+30 tests completed, 12 failed
+
+> Task :app:testDebugUnitTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/user/workspace/Universe-Alaa/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 57s
+28 actionable tasks: 4 executed, 24 up-to-date

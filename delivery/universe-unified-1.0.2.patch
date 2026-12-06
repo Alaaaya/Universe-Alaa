@@ -1,0 +1,2890 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 59b03c0..ad1ff71 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+ android {
+  namespace = "com.alaa.universe"
+  compileSdk = 36
+- defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 100; versionName = "1.0.0" }
++ defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 102; versionName = "1.0.2" }
+  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+  buildTypes {
+   create("atlasPreview") {
+diff --git a/app/src/main/java/com/alaa/universe/FullscreenControls.kt b/app/src/main/java/com/alaa/universe/FullscreenControls.kt
+index 442c278..420eccf 100644
+--- a/app/src/main/java/com/alaa/universe/FullscreenControls.kt
++++ b/app/src/main/java/com/alaa/universe/FullscreenControls.kt
+@@ -27,11 +27,19 @@ class FullscreenControls(
+     private val harak=accent==Harak.GOLD
+     private val atlas=accent==Atlas.mint
+     private fun copy(ar:String,en:String)=if(atlas)ar else en
+-    private fun leadingControl()=atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
++    private fun leadingControl()=pillChannels ?: atlasChannels ?: if(atlas)buttons.drop(1).firstOrNull{it.isFocusable}?:pause else pause
+     private var atlasChannels:Control?=null
+     private var atlasState:TextView?=null
+     private var atlasClock:TextView?=null
+     private val localClock by lazy { android.text.format.DateFormat.getTimeFormat(context) }
++    private val pillActive=live && PlayerBarStyle.pill(context)
++    val pillStyleActive get()=pillActive
++    private var pillChannels:Control?=null
++    private var pillName:TextView?=null
++    private var pillMeta:TextView?=null
++    private var pillTooltip:TextView?=null
++    private var pillShowing=false
++    private var pillSubtitleText=subtitle
+     var openChannels:(()->Unit)?=null
+     private lateinit var pause:Control
+     private lateinit var heart:Control
+@@ -107,8 +115,9 @@ class FullscreenControls(
+         progress.id=View.generateViewId();row.forEach{it.nextFocusUpId=if(live)back.id else progress.id}
+         progress.nextFocusDownId=pause.id;progress.nextFocusUpId=back.id;back.nextFocusDownId=if(live)pause.id else progress.id
+         progress.nextFocusLeftId=progress.id;progress.nextFocusRightId=progress.id
+-        if(harak)applyHarak(subtitle)
+-        if(atlas&&live)applyAtlasLive(back,image,subtitle)
++        if(pillActive)applyPill(back,image,subtitle)
++        else if(harak)applyHarak(subtitle)
++        else if(atlas&&live)applyAtlasLive(back,image,subtitle)
+         update()
+     }
+ 
+@@ -165,6 +174,119 @@ class FullscreenControls(
+ 
+     }
+ 
++
++    /**
++     * Floating pill for live channels. Layout is fixed at
++     * 1920x1080 design units; only real channel data and the existing
++     * actions (channels, favourite, quality, subtitles, more) are used.
++     */
++    private fun applyPill(back:Control,image:ImageView,subtitle:String) {
++        pillSubtitleText=subtitle
++        val original=(0 until stage.childCount).map(stage::getChildAt)
++        original.forEach { if(it!==back && it!==image) {it.visibility=View.GONE;it.isFocusable=false;it.isFocusableInTouchMode=false} }
++        back.goldStyle=false
++        // Soft dark gradient behind the capsule so text stays readable on bright video.
++        stage.put(View(context).apply{
++            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
++                intArrayOf(0x00000000,0x8c000000.toInt()))
++            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++        },0,702,1920,378)
++        // Capsule: centered, 56 units above the bottom edge, auto-width content.
++        val capsuleX=436;val capsuleY=904;val capsuleW=1048;val capsuleH=120
++        val capsule=GradientDrawable().apply{
++            setColor(0xd10e1414.toInt());cornerRadius=capsuleH/2f;setStroke(2,0x1fffffff)
++        }
++        stage.put(View(context).apply{background=capsule;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},capsuleX,capsuleY,capsuleW,capsuleH)
++        // Circular white logo (right side in RTL).
++        stage.put(View(context).apply{
++            background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=42f}
++            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++        },1382,922,84,84)
++        stage.place(image,1388,928,72,72);image.bringToFront()
++        // Info block: name + red live pill, then quality / on-air / clock.
++        pillName=label(" ",1053,922,309,44,30f).apply{
++            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-name"
++            gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
++        }
++        pillMeta=label(" ",932,974,430,34,20f).apply{
++            setTextColor(0xffb9b9c9.toInt());tag="pill-player-meta"
++            textDirection=View.TEXT_DIRECTION_RTL
++            gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL
++        }
++        label("● مباشر",963,926,80,36,20f).apply{
++            gravity=Gravity.CENTER;background=rounded(0xffe5392f.toInt(),18f)
++            setTypeface(null,Typeface.BOLD);setTextColor(Color.WHITE);tag="pill-player-live"
++        }
++        pillName?.text=item.name.trim()
++        pillMeta?.text=pillMetaText()
++        // Thin vertical divider between info and the action buttons.
++        stage.put(View(context).apply{background=rounded(0x33ffffff,1f);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO},911,932,2,64)
++        val channels=control("القنوات","channels",817,926,76){openChannels?.invoke()}
++        channels.tag="pill-player-channels"
++        val subs=buttons.filterIsInstance<Control>().first{it.icon=="subs"}
++        val quality=buttons.filterIsInstance<Control>().first{it.icon=="quality"}
++        val gear=buttons.filterIsInstance<Control>().first{it.icon=="gear"}
++        val row=listOf(
++            channels to "القنوات",
++            heart to "المفضلة",
++            quality to "الجودة",
++            subs to "الترجمة",
++            gear to "الإعدادات"
++        )
++        val xs=listOf(817,727,637,547,457)
++        row.forEachIndexed { i,(b,_) ->
++            b.pillStyle=true
++            b.visibility=View.VISIBLE;b.isFocusable=true;b.isFocusableInTouchMode=true;b.isEnabled=true
++            stage.place(b,xs[i],926,76,76);b.bringToFront()
++            b.nextFocusLeftId=row.getOrNull(i+1)?.first?.id?:b.id
++            b.nextFocusRightId=row.getOrNull(i-1)?.first?.id?:b.id
++            b.nextFocusUpId=b.id;b.nextFocusDownId=b.id
++        }
++        // Toggle wiring matches the current bar; subtitles are dimmed when the stream has none.
++        channels.contentDescription="القنوات"
++        heart.contentDescription="المفضلة";heart.tag="pill-player-favorite"
++        quality.contentDescription="الجودة";quality.tag="pill-player-quality";quality.icon="hd"
++        subs.contentDescription="الترجمة";subs.tag="pill-player-subs"
++        gear.contentDescription="الإعدادات";gear.tag="pill-player-gear"
++        subs.alpha=.35f
++        pillTooltip=label("",0,0,170,44,20f).apply{
++            gravity=Gravity.CENTER;setTextColor(0xff141419.toInt())
++            background=rounded(Color.WHITE,10f);tag="pill-player-tooltip";visibility=View.GONE
++            isFocusable=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++        }
++        row.forEach { (b,text) ->
++            b.setOnFocusChangeListener{_,focused->
++                if(focused)show()
++                b.scaleX=if(focused)1.12f else 1f;b.scaleY=if(focused)1.12f else 1f
++                if(focused){pillTooltip?.let{t->t.text=text;t.visibility=View.VISIBLE;
++                    b.post{stage.place(t,b.x.toInt()+38-85,870,170,44);t.bringToFront()}}}
++                else if(row.none{(it.first.hasFocus())})pillTooltip?.visibility=View.GONE
++                b.invalidate()
++            }
++        }
++        pillChannels=channels
++        // Back stays the escape hatch; Back key hides the bar via ProviderUi.
++        back.nextFocusDownId=channels.id
++        stage.place(back,24,24,74,74);back.bringToFront()
++    }
++
++    private fun pillMetaText():String {
++        val quality=runCatching {
++            val p=session.player
++            val group=p?.currentTracks?.groups?.firstOrNull{it.type==C.TRACK_TYPE_VIDEO}
++            val format=group?.let{g->(0 until g.length).firstOrNull{g.isTrackSupported(it)}?.let{g.getTrackFormat(it)}}
++            val h=format?.height?:0
++            when{
++                h>=2160->"4K · UHD ${h}P"
++                h>=1080->"HD · ${h}P"
++                h>=720->"HD · ${h}P"
++                h>0->"${h}P"
++                else->null
++            }
++        }.getOrNull() ?: pillSubtitleText.ifBlank{"بث مباشر"}
++        return "$quality · على الهواء الآن · ${PlayerBarStyle.arabicClock()}"
++    }
++
+     private fun toggleAtlasTransport(){
+         val panel=atlasTransportPanel?:return
+         setAtlasTransport(panel.visibility!=View.VISIBLE)
+@@ -247,9 +369,17 @@ class FullscreenControls(
+     private var atlasDrawerOpen=false
+     fun show(){
+         if(atlasDrawerOpen)return
+-        visibility=View.VISIBLE
++        if(pillActive){
++            pillShowing=true
++            animate().cancel()
++            visibility=View.VISIBLE
++            alpha=0f;translationY=12f
++            animate().alpha(1f).translationY(0f).setDuration(150).start()
++        } else {
++            visibility=View.VISIBLE
++        }
+         main.removeCallbacks(hide)
+-        if(attached)main.postDelayed(hide,4000)
++        if(attached)main.postDelayed(hide,if(pillActive) 1000 else 4000)
+     }
+     fun setAtlasDrawerOpen(open:Boolean){
+         val channels=atlasChannels?:return
+@@ -260,14 +390,22 @@ class FullscreenControls(
+     fun conceal(){
+         main.removeCallbacks(hide)
+         setAtlasTransport(false)
+-        visibility=View.INVISIBLE
++        if(pillActive){
++            pillShowing=false
++            pillTooltip?.visibility=View.GONE
++            animate().cancel()
++            // The requested one-second timeout ends with a fully hidden bar.
++            visibility=View.INVISIBLE;alpha=1f;translationY=0f
++        } else {
++            visibility=View.INVISIBLE
++        }
+         clearFocus()
+         // Keep a real focus target when the overlay disappears, not PlayerView.
+         (parent as? View)?.apply{isFocusable=true;isFocusableInTouchMode=true;requestFocus()}
+     }
+     fun reveal():Boolean {
+         if(atlasDrawerOpen)return false
+-        val hidden=visibility!=View.VISIBLE
++        val hidden=visibility!=View.VISIBLE || (pillActive && !pillShowing)
+         show()
+         if(hidden || findFocus()==null)leadingControl().requestFocus()
+         return hidden
+@@ -287,6 +425,9 @@ class FullscreenControls(
+         stage.findViewWithTag<TextView>("atlas-player-subtitle")?.let{it.text=newSubtitle}
+         stage.findViewWithTag<TextView>("harak-player-name")?.let{it.text=name}
+         stage.findViewWithTag<TextView>("harak-player-subtitle")?.let{it.text=newSubtitle}
++        pillSubtitleText=newSubtitle
++        pillName?.text=name
++        pillMeta?.text=pillMetaText()
+         headerArtwork?.let{artwork(it)}
+         update()
+     }
+@@ -300,8 +441,8 @@ class FullscreenControls(
+         progress.visibility=if(live)View.INVISIBLE else View.VISIBLE
+         progress.isEnabled=known && !live
+         progress.isFocusable=known && !live
+-        if(!((harak||atlas)&&live))buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
+-        if(!(harak&&live))buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
++        if(!((harak||atlas)&&live) && !pillActive)buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
++        if(!(harak&&live) && !pillActive)buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
+         (stage.findViewWithTag<TextView>("elapsed-time")).text=if(live)copy("● مباشر","● LIVE") else clock(position)
+         percent.text=if(live)copy("بث مباشر","Live broadcast") else if(known)"${(progress.fraction*100).toInt()}%" else if(harak||atlas)"المدة غير متاحة" else "Duration unavailable"
+         total.text=if(!live&&known)(if(harak||atlas)"المدة  " else "Total  ")+clock(duration) else ""
+@@ -321,6 +462,7 @@ class FullscreenControls(
+             }
+             if(state.text!=value)state.text=value
+         }
++        pillMeta?.let{pillMeta?.text=pillMetaText()}
+         if(!(harak&&live))pause.icon=if(p?.playWhenReady==false)"play" else "pause";pause.invalidate()
+     }
+     override fun onAttachedToWindow(){super.onAttachedToWindow();attached=true;main.post(tick);show()}
+@@ -338,6 +480,7 @@ class FullscreenControls(
+         var primary=false
+         var dockLabel:String?=null
+         var goldStyle=false
++        var pillStyle=false
+         private var dockLayout:android.text.StaticLayout?=null
+         private var dockLayoutText:String?=null
+         private var dockLayoutHeight=0
+@@ -366,10 +509,14 @@ class FullscreenControls(
+             val themed=accent==Harak.GOLD
+             val goldFill=themed&&(primary||hasFocus())
+             val p=Paint(3).apply{color=if(primary)accent else if(themed)0xff201d26.toInt() else 0xb5222932.toInt()}
++            if(pillStyle)p.color=if(hasFocus()||isPressed)Color.WHITE else 0x14ffffff
+             if(goldFill)p.shader=LinearGradient(8f,8f,72f,72f,intArrayOf(0xfffdeeb5.toInt(),0xffb98b2d.toInt()),null,Shader.TileMode.CLAMP)
+             if(dock==null)c.drawCircle(40f,40f,36f,p);p.shader=null
+-            if(dock==null&&hasFocus()){p.color=if(themed)Harak.GOLD else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(40f,40f,39f,p)}
+-            p.color=if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
++            if(pillStyle){
++                if(hasFocus()||isPressed){p.color=0x40ffffff;p.style=Paint.Style.STROKE;p.strokeWidth=5f;c.drawCircle(40f,40f,38f,p)}
++            } else if(dock==null&&hasFocus()){p.color=if(themed)Harak.GOLD else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(40f,40f,39f,p)}
++            p.color=if(pillStyle) { if(hasFocus()||isPressed)0xff141419.toInt() else 0xffe6e6ee.toInt() }
++                else if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
+             fun line(x:Float,y:Float,a:Float,b:Float)=c.drawLine(x,y,a,b,p)
+             fun triangle(x:Float,reverse:Boolean=false){val d=if(reverse)-1 else 1;val path=Path().apply{moveTo(x-6*d,29f);lineTo(x+9*d,40f);lineTo(x-6*d,51f);close()};p.style=Paint.Style.FILL;c.drawPath(path,p);p.style=Paint.Style.STROKE}
+             when(icon){
+diff --git a/app/src/main/java/com/alaa/universe/PanelIntegration.kt b/app/src/main/java/com/alaa/universe/PanelIntegration.kt
+index 77c4ac1..a56a7e1 100644
+--- a/app/src/main/java/com/alaa/universe/PanelIntegration.kt
++++ b/app/src/main/java/com/alaa/universe/PanelIntegration.kt
+@@ -127,7 +127,7 @@ internal class PanelIntegration(
+                 configuredLogin=login;configKey=key;ownsProvider=true;status="Connecting playlist";loading=true
+                 // Policy-only changes keep visible content and fetch category metadata, NOT newly unhidden streams.
+                 val load: () -> ProviderSnapshot = if(sameProvider && policyChanged && repository.cached()!=null && type=="xtream")
+-                    ({ repository.refreshCategories() }) else repository.prepareConnect(login, loadAllCategories=false)
++                    ({ repository.refreshCategories() }) else repository.prepareConnect(login, loadAllCategories=false, fullCatalogue=true)
+                 main.execute { synchronized(lock) { if(ticket==generation&&!closed) { stopped();changed(null,status) } } }
+                 io.execute {
+                     val cached=runCatching{repository.cached()}.getOrNull()
+diff --git a/app/src/main/java/com/alaa/universe/PlayerBarStyle.kt b/app/src/main/java/com/alaa/universe/PlayerBarStyle.kt
+new file mode 100644
+index 0000000..b88cb0a
+--- /dev/null
++++ b/app/src/main/java/com/alaa/universe/PlayerBarStyle.kt
+@@ -0,0 +1,68 @@
++package com.alaa.universe
++
++import android.content.Context
++
++/**
++ * Live player bar style. The current bar stays the default and pixel-identical;
++ * the floating pill is a separate, persisted option that never restarts playback.
++ */
++object PlayerBarStyle {
++    const val CURRENT = "current"
++    const val PILL = "pill"
++    const val KEY = "player_bar_style"
++
++    fun current(context: Context): String =
++        context.getSharedPreferences("appearance", 0).getString(KEY, CURRENT)
++            .takeIf { it == CURRENT || it == PILL } ?: CURRENT
++
++    fun pill(context: Context) = current(context) == PILL
++
++    fun set(context: Context, value: String) {
++        context.getSharedPreferences("appearance", 0).edit()
++            .putString(KEY, if (value == PILL) PILL else CURRENT).apply()
++    }
++
++    fun label(context: Context, arabic: Boolean): String {
++        val title = if (arabic) "شريط المشغّل" else "Player bar style"
++        val option = when (current(context)) {
++            PILL -> if (arabic) "عائم" else "Floating pill"
++            else -> if (arabic) "الحالي" else "Current"
++        }
++        return "$title: $option"
++    }
++
++    /** Shared picker used by both settings surfaces (all 6 themes). */
++    fun showPicker(context: Context, arabic: Boolean, onSelected: () -> Unit = {}) {
++        val labels = if (arabic) {
++            arrayOf("الحالي (الافتراضي)", "عائم (Floating pill)")
++        } else {
++            arrayOf("Current (default)", "Floating pill")
++        }
++        val checked = if (pill(context)) 1 else 0
++        PremiumDialogs.builder(context)
++            .setTitle(if (arabic) "شريط المشغّل" else "Player bar style")
++            .setSingleChoiceItems(labels, checked) { dialog, which ->
++                set(context, if (which == 1) PILL else CURRENT)
++                dialog.dismiss()
++                onSelected()
++            }
++            .show()
++    }
++
++    private val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
++
++    fun arabicDigits(value: String): String = value.map { c ->
++        if (c in '0'..'9') arabicDigits[c - '0'] else c
++    }.joinToString("")
++
++    /** Arabic-Indic 12-hour clock, e.g. ١٠:٠٦ م */
++    fun arabicClock(epochMillis: Long = System.currentTimeMillis()): String {
++        val cal = java.util.Calendar.getInstance()
++        cal.timeInMillis = epochMillis
++        val hour24 = cal.get(java.util.Calendar.HOUR_OF_DAY)
++        val minute = cal.get(java.util.Calendar.MINUTE)
++        val hour12 = when (val h = hour24 % 12) { 0 -> 12 else -> h }
++        val amPm = if (hour24 < 12) "ص" else "م"
++        return arabicDigits("%02d:%02d".format(hour12, minute)) + " " + amPm
++    }
++}
+diff --git a/app/src/main/java/com/alaa/universe/ProviderRepository.kt b/app/src/main/java/com/alaa/universe/ProviderRepository.kt
+index 5281900..73dbcd7 100644
+--- a/app/src/main/java/com/alaa/universe/ProviderRepository.kt
++++ b/app/src/main/java/com/alaa/universe/ProviderRepository.kt
+@@ -290,22 +290,22 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+         activeSnapshot
+     } }
+     fun connect(login: ProviderLogin): ProviderSnapshot = prepareConnect(login).invoke()
+-    internal fun prepareConnect(login: ProviderLogin, loadAllCategories: Boolean = true): () -> ProviderSnapshot = safe {
++    internal fun prepareConnect(login: ProviderLogin, loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): () -> ProviderSnapshot = safe {
+         validateLogin(login)
+-        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
++        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank() || fullCatalogue) 600L else 90L
+         operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L;progress="Starting connection…"
+         val normalized = login.copy(name = login.name.trim().ifBlank {
+             validatedUrl(login.m3uUrl.ifBlank { login.server }, login.allowHttp).host
+         })
+         val ticket = synchronized(stateLock) { ensureLoaded(); ++generation }
+         val operation: () -> ProviderSnapshot = {
+-            try { safe { loadAndPublish(normalized, ticket, loadAllCategories) } }
++            try { safe { loadAndPublish(normalized, ticket, loadAllCategories, fullCatalogue) } }
+             finally { synchronized(stateLock) { if (ticket == generation) operationDeadline = Long.MAX_VALUE } }
+         }
+         operation
+     }
+-    private fun loadAndPublish(login: ProviderLogin, ticket: Long, loadAllCategories: Boolean = true): ProviderSnapshot {
+-        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank()) 600L else 90L
++    private fun loadAndPublish(login: ProviderLogin, ticket: Long, loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): ProviderSnapshot {
++        operationTimeoutSeconds=if (login.m3uUrl.isNotBlank() || fullCatalogue) 600L else 90L
+         operationDeadline=System.nanoTime()+operationTimeoutSeconds*1_000_000_000L
+         var resolvedLogin = login
+         val result = if (login.m3uUrl.isNotBlank()) {
+@@ -317,9 +317,9 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+                 if (xtream == null) throw failure
+                 checkTicket(ticket); checkDeadline()
+                 resolvedLogin = xtream
+-                loadXtream(xtream, ticket, loadAllCategories)
++                loadXtream(xtream, ticket, loadAllCategories, fullCatalogue)
+             }
+-        } else loadXtream(login, ticket, loadAllCategories)
++        } else loadXtream(login, ticket, loadAllCategories, fullCatalogue)
+         checkDeadline();progress="Saving "+result.entries.size+" channels…"
+         persist(resolvedLogin, result, ticket)
+         progress="Ready · "+result.entries.size+" channels"
+@@ -398,12 +398,12 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+             if (!committed) staged.forEach { runCatching { vault.delete(it) } }
+         }
+     }
+-    fun refresh(loadAllCategories: Boolean = true): ProviderSnapshot = safe {
++    fun refresh(loadAllCategories: Boolean = true, fullCatalogue: Boolean = false): ProviderSnapshot = safe {
+         val request = synchronized(stateLock) {
+             ensureLoaded()
+             (activeLogin ?: error("Connect a provider first.")) to ++generation
+         }
+-        loadAndPublish(request.first, request.second, loadAllCategories)
++        loadAndPublish(request.first, request.second, loadAllCategories, fullCatalogue)
+     }
+     fun cachedEpisodes(series: MediaEntry): List<MediaEntry> {
+         val ticket = synchronized(stateLock) {
+@@ -548,7 +548,7 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+         ++visibilityRevision; invalidate(); vault.clear(); memberships.clear(); policy = null; hiddenLocal = emptyMap(); vodExtensionOverrides.clear(); activeLogin = null; activeSnapshot = null; manifest = null; initialized = true
+     }
+ 
+-    private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean): ProviderSnapshot {
++    private fun loadXtream(l: ProviderLogin, ticket: Long, loadAllCategories: Boolean, fullCatalogue: Boolean = false): ProviderSnapshot {
+         checkDeadline(); progress="Connecting to server…"
+         val user = validateAuth(JSONObject(fetch(api(l), l, ticket)))
+         val categories = mutableListOf<MediaCategory>()
+@@ -564,8 +564,19 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+             }
+             categories += visible.distinctBy { it.id }
+             if (loadAllCategories) for (category in visible.distinctBy { it.id }) entries += loadCategoryEntries(l, category, streamAction, ticket)
++            else if (fullCatalogue) {
++                // Full catalogue in three bulk calls (no category_id filter): each row carries
++                // its own category_ids, so All is the whole library and every category counts
++                // its own channels. A kind whose bulk call returns nothing falls back to the
++                // first-category load for live; movies/series stay with on-demand category load.
++                val bulk = loadBulkEntries(l, kind, streamAction, ticket)
++                if (bulk.isNotEmpty()) entries += bulk
++                else if (kind == "live") visible.distinctBy { it.id }.firstOrNull()?.let {
++                    entries += loadCategoryEntries(l, it, streamAction, ticket)
++                }
++            }
+         }
+-        if (!loadAllCategories) {
++        if (!loadAllCategories && !fullCatalogue) {
+             // Panel accounts can expose thousands of categories. Publish metadata and one
+             // live category promptly; category-open already fetches the rest on demand.
+             val previous = synchronized(stateLock) {
+@@ -585,6 +596,28 @@ class ProviderRepository internal constructor(private val vault: CredentialVault
+         val expiry = user.optString("exp_date").toLongOrNull()?.takeIf { it > 0 }
+         return ProviderSnapshot(l.name, expiry, mergeMemberships(entries,ticket).filter { allowed(it.kind,it.categoryIds,ticket) }, categories)
+     }
++    /** One bulk call for a whole kind (no category_id): rows are placed by their declared
++     *  category_ids memberships. Blank/unknown memberships are never accepted. */
++    private fun loadBulkEntries(l: ProviderLogin, kind: String, action: String, ticket: Long): List<MediaEntry> {
++        checkDeadline(); progress="Loading all $kind content…"
++        val rows = mutableListOf<MediaEntry>()
++        arrayRows(api(l, action), l, ticket) { row ->
++            val membership = row.optString("category_id")
++            val rawIds = row.optJSONArray("category_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
++                    ?.takeIf { it.isNotEmpty() }
++            val ids = rawIds ?: setOf(membership)
++            if (ids.none { it.isBlank() } && allowed(kind, ids, ticket)) rows += MediaEntry(
++                    row.get(if (kind == "series") "series_id" else "stream_id").toString(), row.optString("name", "Untitled"),
++                    membership.ifBlank { ids.first() }, kind, row.optString(if (kind == "series") "cover" else "stream_icon"),
++                    extension(row.optString("container_extension", "mp4")), plot = row.optString("plot"), categoryIds = ids,
++                    releaseYear = (row.optString("year").ifBlank{row.optString("releaseDate")}).take(4).toIntOrNull(),
++                    addedTimestamp = row.optString("added").toLongOrNull(),
++                    viewCount = row.optString("views").toLongOrNull(),
++                    rating = row.optString("rating").toDoubleOrNull(),
++                    durationSeconds = parseDurationSeconds(row.optString("duration_secs").ifBlank{row.optString("duration")}))
++        }
++        return rows
++    }
+     private fun loadCategoryEntries(l: ProviderLogin, category: MediaCategory, action: String, ticket: Long): List<MediaEntry> {
+         checkDeadline(); progress="Loading " + category.kind + " channels…"
+         require(category.id.isNotBlank())
+diff --git a/app/src/main/java/com/alaa/universe/ProviderUi.kt b/app/src/main/java/com/alaa/universe/ProviderUi.kt
+index 7149708..93a8fea 100644
+--- a/app/src/main/java/com/alaa/universe/ProviderUi.kt
++++ b/app/src/main/java/com/alaa/universe/ProviderUi.kt
+@@ -3,6 +3,10 @@ package com.alaa.universe
+ import android.app.AlertDialog
+ import android.content.Context
+ import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Shader
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
+ import android.os.Handler
+ import android.os.Looper
+ import android.text.InputType
+@@ -516,7 +520,9 @@ class ProviderUi(private val screen:UniverseScreen) {
+         busy=true
+         val token=generation
+         worker.execute {
+-            val result=runCatching{target.refresh(loadAllCategories=target!==panelRepository)}
++            val result=runCatching{
++                if (target===panelRepository) target.refresh(loadAllCategories=false, fullCatalogue=true) else target.refresh()
++            }
+             main.post {
+                 busy=false
+                 if(!closed&&token==generation){
+@@ -1004,6 +1010,9 @@ class ProviderUi(private val screen:UniverseScreen) {
+         mode=kind
+         categoryOnlyView=categoryOnly
+         if(kind!="live")playback.stop()
++        if(kind!="live" && !categoryOnly && VodBrowseStyles.isStyled(VodBrowseStyles.current(context))){
++            browseVodStyle(kind);return
++        }
+         if(atlas){browseAtlas(kind);return}
+         val samePage=stage?.parent===screen && stage?.theme==screen.theme && stage?.tag=="provider-$kind-$categoryOnly"
+         val previousFocus=if(samePage)screen.findFocus()?.tag as? String else null
+@@ -1125,6 +1134,620 @@ class ProviderUi(private val screen:UniverseScreen) {
+         focus(nextCatFocus?.let{catRows.getOrNull(it)} ?: nextCardFocus?.let{cards.getOrNull(it.coerceAtMost(cards.lastIndex))} ?: previousFocus?.let{stage!!.findViewWithTag<View>(it)} ?: cards.firstOrNull() ?: catRows.firstOrNull())
+         nextCatFocus=null;if(cards.isNotEmpty())nextCardFocus=null
+     }
++    // ── VOD browse styles (Cinematic / Poster wall / Tiles / Gold) ─────────
++    // Separate from themes; one persisted setting for Movies + Series, all 6 themes.
++    private fun vodCountFor(c: MediaCategory, kind: String): Int {
++        val snap = snapshot ?: return 0
++        if (c.id == "") return snap.entries.count { it.kind == kind }
++        if (c.id == "favorites") return snap.entries.count { it.kind == kind && identity(it) in favorites }
++        if (c.id == "recent") return snap.entries.count { it.kind == kind && identity(it) in recents }
++        return snap.entries.count { it.kind == kind && (it.categoryId == c.id || c.id in it.categoryIds) }
++    }
++    private fun vodCatTitle(c: MediaCategory): String = when (c.id) {
++        "" -> "الكل"
++        "favorites" -> "المفضلة"
++        "recent" -> "المشاهدة الأخيرة"
++        else -> VodBrowseStyles.lri(c.name)
++    }
++    private fun vodOpen(e: MediaEntry) {
++        selected = e; recents.add(identity(e)); saveState()
++        when (e.kind) {
++            "series" -> { season = 0; seasonOffset = 0; episodeOffset = 0; episodeList = emptyList(); screen.seriesDetail() }
++            else -> screen.movieDetail()
++        }
++    }
++    private fun browseVodStyle(kind: String) {
++        val style = VodBrowseStyles.current(context)
++        when (style) {
++            "cinematic" -> vodCinematic(kind)
++            "posterwall" -> vodPosterWall(kind)
++            "tiles" -> vodTiles(kind)
++            "gold" -> vodGold(kind)
++            else -> browseAtlas(kind)
++        }
++        // remember focus position when returning
++        stage?.let { s ->
++            s.swipe = { x, y, dx, dy ->
++                val forward = if (kotlin.math.abs(dy) >= kotlin.math.abs(dx)) dy < 0 else dx < 0
++                if (forward) offset += 10 else offset -= 10
++                val total = currentList.size
++                offset = offset.coerceIn(0, maxOf(0, ((total - 1) / 10) * 10))
++                browse(kind)
++            }
++        }
++    }
++    private fun vodFocusAnim(v: View) {
++        v.setOnFocusChangeListener { view, f ->
++            view.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(120).start()
++        }
++    }
++    private fun vodStageSetup(tag: String, kind: String): Boolean {
++        val samePage = stage?.parent === screen && stage?.tag == tag
++        val previousFocus = if (samePage) screen.findFocus()?.tag as? String else null
++        reset()
++        stage!!.tag = tag
++        stage!!.layoutDirection = View.LAYOUT_DIRECTION_LTR
++        stage!!.setBackgroundColor(android.graphics.Color.parseColor("#0C0C12"))
++        if (previousFocus != null) stage!!.tag = stage!!.tag.toString() + "|prev:" + previousFocus
++        return samePage
++    }
++    private fun vodLabel(value: String, x: Int, y: Int, w: Int, h: Int, size: Float, color: Int, bold: Boolean = false, center: Boolean = false, right: Boolean = true): TextView {
++        val v = TextView(context).apply {
++            text = value; textSize = size; setTextColor(color)
++            includeFontPadding = false
++            maxLines = 2
++            ellipsize = android.text.TextUtils.TruncateAt.END
++            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
++            gravity = if (center) Gravity.CENTER else (Gravity.CENTER_VERTICAL or if (right) Gravity.RIGHT else Gravity.LEFT)
++            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
++        }
++        stage!!.put(v, x, y, w, h, size)
++        return v
++    }
++    private fun vodCard(entry: MediaEntry, x: Int, y: Int, w: Int, h: Int, action: () -> Unit, maxLines: Int = 2, showBadge: Boolean = true, badgeColor: Int = 0xFF8B6CFF.toInt(), showText: Boolean = true): TextView {
++        val v = TextView(context).apply {
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-card-${entry.id}"
++            contentDescription = VodBrowseStyles.displayTitle(entry)
++            text = if (showText) VodBrowseStyles.displayTitle(entry) else ""
++            textSize = 16f; setTextColor(Color.WHITE)
++            includeFontPadding = false; this.maxLines = maxLines
++            ellipsize = android.text.TextUtils.TruncateAt.END
++            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
++            gravity = Gravity.CENTER or Gravity.BOTTOM
++            setPadding(8, 0, 8, 8)
++            background = android.graphics.drawable.GradientDrawable().apply {
++                cornerRadius = 18f; setStroke(2, 0xFF2A2A3A.toInt())
++            }
++            setOnClickListener { action() }
++        }
++        stage!!.put(v, x, y, w, h)
++        // image
++        if (entry.icon.isNotBlank()) {
++            artwork(entry, x + 4, y + 4, w - 8, h - 48)
++        } else {
++            vodLabel(VodBrowseStyles.displayTitle(entry).take(1), x + 16, y + 60, w - 32, 120, 56f, 0xFF8B6CFF.toInt(), true, true)
++        }
++        if (showBadge) {
++            val badge = VodBrowseStyles.badgeFor(entry)
++            if (badge != null) {
++                val b = vodLabel(VodBrowseStyles.lri(badge), x + 8, y + 8, 56, 28, 13f, Color.WHITE, true, true)
++                b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 10f; setColor(badgeColor) }
++                b.setPadding(4, 0, 4, 0)
++                b.tag = "vod-badge-${entry.id}"
++            }
++        }
++        // focus ring via background swap
++        val normalBg = v.background
++        v.setOnFocusChangeListener { view, f ->
++            if (f) {
++                (view.background as? android.graphics.drawable.GradientDrawable)?.setStroke(3, Color.WHITE)
++                view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(120).start()
++            } else {
++                (view.background as? android.graphics.drawable.GradientDrawable)?.setStroke(2, 0xFF2A2A3A.toInt())
++                view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
++            }
++        }
++        return v
++    }
++    private fun vodTopBar(sectionTitle: String, kind: String) {
++        // UNIVERSE + ATLAS badge left, nav pills right (physical coords before mirror)
++        vodLabel("UNIVERSE", 54, 28, 220, 44, 26f, Color.WHITE, true, false, false)
++        val badge = vodLabel("ATLAS", 280, 32, 110, 36, 18f, Color.WHITE, true, true)
++        badge.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14f; setColor(0xFF8B6CFF.toInt()) }
++        val nav = listOf("مباشر" to "live", "أفلام" to "movie", "مسلسلات" to "series", "بحث" to "search")
++        var nx = 1290
++        val navViews = mutableListOf<View>()
++        for ((label, target) in nav) {
++            val v = TextView(context).apply {
++                text = label; textSize = 20f; setTextColor(if ((target == kind) || (target == "search" && false)) Color.WHITE else 0xFFB9BDD5.toInt())
++                gravity = Gravity.CENTER; includeFontPadding = false
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-nav-$target"
++                background = android.graphics.drawable.GradientDrawable().apply {
++                    cornerRadius = 20f
++                    if (target == kind) setColor(0xFF8B6CFF.toInt()) else setColor(0xFF1B1F33.toInt())
++                }
++                setOnClickListener {
++                    when (target) {
++                        "live" -> browse("live")
++                        "movie" -> browse("movie")
++                        "series" -> browse("series")
++                        else -> showQuickSearch()
++                    }
++                }
++            }
++            stage!!.put(v, nx, 28, 140, 44)
++            navViews += v
++            nx += 150
++        }
++        // link nav in a row
++        navViews.forEachIndexed { i, v ->
++            v.nextFocusRightId = navViews.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusLeftId = navViews.getOrNull(i - 1)?.id ?: v.id
++        }
++    }
++    private fun vodCinematic(kind: String) {
++        vodStageSetup("vod-cinematic-$kind", kind)
++        val s = stage!!
++        // hero backdrop (focused item poster, dimmed with gradient, no blur)
++        currentList = entries()
++        offset = offset.coerceIn(0, maxOf(0, currentList.size - 1))
++        val items = BrowseIndex.page(currentList, offset, 10)
++        // backdrop
++        val backdrop = View(context).apply {
++            background = android.graphics.drawable.GradientDrawable(
++                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
++                intArrayOf(0xFF3B2A6B.toInt(), 0xFF07070C.toInt())
++            )
++            tag = "vod-cinematic-backdrop"
++        }
++        s.put(backdrop, 0, 0, 1920, 620)
++        var heroTitle: TextView? = null
++        var heroMeta: TextView? = null
++        var heroLabel: TextView? = null
++        fun setHero(e: MediaEntry?) {
++            val title = e?.let { VodBrowseStyles.displayTitle(it) } ?: if (kind == "movie") "الأفلام" else "المسلسلات"
++            val catName = allCategories().firstOrNull { it.id == category }?.let { vodCatTitle(it) } ?: "الكل"
++            val section = if (kind == "movie") "أفلام" else "مسلسلات"
++            heroLabel?.text = section + " · " + catName
++            heroTitle?.text = VodBrowseStyles.lri(title)
++            val badge = e?.let { VodBrowseStyles.badgeFor(it) } ?: ""
++            val year = e?.releaseYear?.let { VodBrowseStyles.arDigits(it) } ?: ""
++            heroMeta?.text = listOfNotNull(badge, year).filter { it.isNotBlank() }.joinToString(" · ")
++        }
++        vodTopBar(if (kind == "movie") "الأفلام" else "المسلسلات", kind)
++        // hero text right side
++        heroLabel = vodLabel("", 1120, 110, 700, 32, 20f, 0xFFB9BDD5.toInt(), false, false, true)
++        heroTitle = vodLabel("", 920, 140, 900, 84, 52f, Color.WHITE, true, false, true).apply { tag = "vod-hero-title"; maxLines = 1 }
++        heroMeta = vodLabel("", 1120, 235, 700, 36, 22f, 0xFFE9E3FF.toInt(), false, false, true)
++        // hero buttons
++        val focused0 = items.firstOrNull()
++        val heroPlay = TextView(context).apply {
++            text = "▶ تشغيل"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFF111629.toInt())
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-hero-play"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(Color.WHITE) }
++            setOnClickListener { focused0?.let { vodOpen(it) } }
++        }
++        s.put(heroPlay, 1480, 300, 220, 56)
++        val heroFav = TextView(context).apply {
++            text = "♡ للمفضلة"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-hero-fav"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(0x33FFFFFF.toInt()) }
++            setOnClickListener { focused0?.let { favorites.add(identity(it)); saveState() } }
++        }
++        s.put(heroFav, 1300, 300, 180, 56)
++        val heroDetails = TextView(context).apply {
++            text = "التفاصيل"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-hero-details"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(0x33FFFFFF.toInt()) }
++            setOnClickListener { focused0?.let { vodOpen(it) } }
++        }
++        s.put(heroDetails, 1120, 300, 180, 56)
++        heroPlay.nextFocusLeftId = heroDetails.id
++        heroDetails.nextFocusRightId = heroFav.id
++        heroFav.nextFocusRightId = heroPlay.id
++        setHero(focused0)
++        // category chips
++        val cats = allCategories()
++        catOffset = catOffset.coerceIn(0, maxOf(0, cats.size - 10))
++        val chipPage = BrowseIndex.page(cats, catOffset, 10)
++        val chips = chipPage.mapIndexed { i, c ->
++            val isSel = c.id == category
++            val v = TextView(context).apply {
++                text = vodCatTitle(c); textSize = 20f; gravity = Gravity.CENTER; setTextColor(if (isSel) Color.WHITE else 0xFFB9BDD5.toInt())
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-cat-${c.id}"
++                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; if (isSel) setColor(0xFF8B6CFF.toInt()) else setColor(0xFF1B1F33.toInt()) }
++                setOnClickListener { category = c.id; offset = 0; catOffset.coerceAtMost(maxOf(0, cats.indexOf(c) - 5)); nextCatFocus = i; browse(kind); loadOpenedCategory(c) }
++            }
++            val x = 54 + i * 182
++            s.put(v, x, 650, 170, 48)
++            v.setOnFocusChangeListener { view, f -> view.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(120).start() }
++            v
++        }
++        // poster row
++        val cards = items.mapIndexed { i, e ->
++            val x = 54 + i * 186
++            val v = vodCard(e, x, 730, 186, 310, { nextCardFocus = i; vodOpen(e) }, maxLines = 1)
++            v.setOnFocusChangeListener { view, f ->
++                if (f) {
++                    (view.background as? android.graphics.drawable.GradientDrawable)?.setStroke(3, Color.WHITE)
++                    view.animate().scaleX(1.05f).scaleY(1.05f).setDuration(120).start()
++                    setHero(e)
++                } else {
++                    (view.background as? android.graphics.drawable.GradientDrawable)?.setStroke(2, 0xFF2A2A3A.toInt())
++                    view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
++                }
++            }
++            v.setOnKeyListener { _, key, event ->
++                if (event.action != KeyEvent.ACTION_DOWN) false
++                else if (key == KeyEvent.KEYCODE_DPAD_DOWN && offset + 10 < currentList.size) { offset += 10; nextCardFocus = i; browse(kind); true }
++                else if (key == KeyEvent.KEYCODE_DPAD_UP && offset > 0) { offset -= 10; nextCardFocus = i; browse(kind); true }
++                else false
++            }
++            v
++        }
++        // wiring
++        chips.forEachIndexed { i, v -> v.nextFocusDownId = cards.firstOrNull()?.id ?: v.id; v.nextFocusUpId = heroPlay.id }
++        cards.forEachIndexed { i, v -> v.nextFocusUpId = chips.firstOrNull()?.id ?: v.id; v.nextFocusDownId = v.id; v.nextFocusLeftId = cards.getOrNull(i - 1)?.id ?: v.id; v.nextFocusRightId = cards.getOrNull(i + 1)?.id ?: v.id }
++        if (items.isEmpty()) vodLabel(if (!indexReady()) "جارٍ التحميل…" else "لا يوجد محتوى في هذه الفئة", 54, 790, 1200, 60, 30f, Color.WHITE)
++        BackButton.add(s, accent) { screen.back() }
++        focus(nextCardFocus?.let { cards.getOrNull(it) } ?: nextCatFocus?.let { chips.getOrNull(it) } ?: cards.firstOrNull() ?: chips.firstOrNull() ?: heroPlay)
++        nextCardFocus = null; nextCatFocus = null
++        s.mirrorAtlasScene()
++    }
++    private fun vodPosterWall(kind: String) {
++        vodStageSetup("vod-posterwall-$kind", kind)
++        val s = stage!!
++        vodTopBar(if (kind == "movie") "الأفلام" else "المسلسلات", kind)
++        val cats = allCategories()
++        currentList = entries()
++        val total = currentList.size
++        // Right rail 400dp
++        val railX = 0; val railW = 400
++        val title = if (kind == "movie") "الأفلام" else "المسلسلات"
++        vodLabel(title, railX, 100, railW, 64, 48f, Color.WHITE, true, false, true).tag = "vod-rail-title"
++        vodLabel("أطلس / مكتبة المشاهدة", railX, 170, railW, 32, 20f, 0xFFB9BDD5.toInt(), false, false, true)
++        // search field
++        val search = TextView(context).apply {
++            text = "🔍 بحث سريع"; textSize = 20f; setTextColor(0xFFB9BDD5.toInt()); gravity = Gravity.CENTER
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-posterwall-search"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f; setColor(0xFF1B1F33.toInt()) }
++            setOnClickListener { showQuickSearch() }
++        }
++        s.put(search, railX, 220, railW, 52)
++        // vertical category list with counts
++        catOffset = catOffset.coerceIn(0, maxOf(0, cats.size - 9))
++        val catPage = BrowseIndex.page(cats, catOffset, 9)
++        val catViews = catPage.mapIndexed { i, c ->
++            val isSel = c.id == category
++            val count = vodCountFor(c, kind)
++            val v = TextView(context).apply {
++                text = vodCatTitle(c) + "  ·  " + VodBrowseStyles.arDigits(count)
++                textSize = 24f; setTextColor(if (isSel) 0xFF111629.toInt() else Color.WHITE)
++                gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
++                setPadding(20, 0, 20, 0)
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-cat-${c.id}"
++                background = android.graphics.drawable.GradientDrawable().apply {
++                    cornerRadius = 14f
++                    if (isSel) setColor(0xFFE9E3FF.toInt()) else setColor(Color.TRANSPARENT)
++                }
++                if (isSel) typeface = android.graphics.Typeface.DEFAULT_BOLD
++                setOnClickListener { category = c.id; offset = 0; nextCatFocus = i; browse(kind); loadOpenedCategory(c) }
++                setOnKeyListener { _, key, event ->
++                    if (event.action != KeyEvent.ACTION_DOWN) false
++                    else if (key == KeyEvent.KEYCODE_DPAD_DOWN && i == catPage.lastIndex && catOffset + 9 < cats.size) { catOffset++; nextCatFocus = i; browse(kind); true }
++                    else if (key == KeyEvent.KEYCODE_DPAD_UP && i == 0 && catOffset > 0) { catOffset--; nextCatFocus = 0; browse(kind); true }
++                    else false
++                }
++            }
++            s.put(v, railX, 300 + i * 84, railW, 76)
++            v.setOnFocusChangeListener { view, f -> view.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(120).start() }
++            v
++        }
++        s.put(View(context).apply { setBackgroundColor(0xFF303554.toInt()) }, railX, 260, railW, 2)
++        // main header
++        val catName = allCategories().firstOrNull { it.id == category }?.let { vodCatTitle(it) } ?: "الكل"
++        val noun = if (kind == "movie") "فيلم" else "مسلسل"
++        vodLabel(catName + " · " + VodBrowseStyles.arCount(total, noun), 966, 100, 900, 44, 30f, Color.WHITE, true, false, true).tag = "vod-posterwall-count"
++        val sort = TextView(context).apply {
++            text = sortLabel(kind); textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-posterwall-sort"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF1B1F33.toInt()) }
++            setOnClickListener { showSortOptions(kind) }
++        }
++        s.put(sort, 1050, 100, 320, 44)
++        // grid 5 columns
++        offset = offset.coerceIn(0, maxOf(0, total - 1))
++        val items = BrowseIndex.page(currentList, offset, 10)
++        val cards = items.mapIndexed { i, e ->
++            val col = i % 5; val row = i / 5
++            val x = 1598 - col * 288; val y = 180 + row * 420
++            val v = vodCard(e, x, y, 268, 400, { nextCardFocus = i; vodOpen(e) }, maxLines = 2, showText = false)
++            // title below poster
++            val titleView = vodLabel(VodBrowseStyles.lri(VodBrowseStyles.displayTitle(e)), x, y + 348, 268, 44, 20f, Color.WHITE, false, true)
++            titleView.maxLines = 2; titleView.ellipsize = android.text.TextUtils.TruncateAt.END
++            titleView.tag = "vod-title-${e.id}"
++            val year = e.releaseYear?.let { VodBrowseStyles.arDigits(it) } ?: ""
++            if (year.isNotBlank()) vodLabel(VodBrowseStyles.lri(year), x, y + 392, 268, 30, 18f, 0xFFB9BDD5.toInt(), false, true).tag = "vod-year-${e.id}"
++            v.setOnKeyListener { _, key, event ->
++                if (event.action != KeyEvent.ACTION_DOWN) false
++                else if (key == KeyEvent.KEYCODE_DPAD_DOWN && row == 1 && offset + 10 < total) { offset += 10; nextCardFocus = i - 5; browse(kind); true }
++                else if (key == KeyEvent.KEYCODE_DPAD_UP && row == 0 && offset > 0) { offset -= 10; nextCardFocus = i + 5; browse(kind); true }
++                else false
++            }
++            v
++        }
++        cards.forEachIndexed { i, v ->
++            v.nextFocusLeftId = cards.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = cards.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusUpId = cards.getOrNull(i - 5)?.id ?: sort.id
++            v.nextFocusDownId = cards.getOrNull(i + 5)?.id ?: v.id
++        }
++        catViews.forEachIndexed { i, v ->
++            v.nextFocusDownId = catViews.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusUpId = catViews.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusLeftId = cards.firstOrNull()?.id ?: v.id
++        }
++        if (items.isEmpty()) vodLabel(if (!indexReady()) "جارٍ التحميل…" else "لا يوجد محتوى في هذه الفئة", 54, 300, 1200, 60, 30f, Color.WHITE)
++        BackButton.add(s, accent) { screen.back() }
++        focus(nextCardFocus?.let { cards.getOrNull(it) } ?: nextCatFocus?.let { catViews.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: search)
++        nextCardFocus = null; nextCatFocus = null
++        s.mirrorAtlasScene()
++    }
++    private fun vodTiles(kind: String) {
++        vodStageSetup("vod-tiles-$kind", kind)
++        val s = stage!!
++        s.setBackgroundColor(android.graphics.Color.parseColor("#05070F"))
++        val bg = View(context).apply {
++            background = android.graphics.drawable.GradientDrawable(
++                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
++                intArrayOf(android.graphics.Color.parseColor("#0D1B3D"), android.graphics.Color.parseColor("#05070F"))
++            )
++        }
++        s.put(bg, 0, 0, 1920, 1080)
++        val title = if (kind == "movie") "الأفلام" else "المسلسلات"
++        vodLabel(title, 54, 30, 600, 64, 48f, Color.WHITE, true, false, true).tag = "vod-tiles-title"
++        vodTopBar(title, kind)
++        val cats = allCategories()
++        currentList = entries()
++        // search + sort
++        val search = TextView(context).apply {
++            text = "🔍 بحث"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-tiles-search"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF2F6BFF.toInt()) }
++            setOnClickListener { showQuickSearch() }
++        }
++        s.put(search, 1000, 30, 200, 44)
++        val sort = TextView(context).apply {
++            text = sortLabel(kind); textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-tiles-sort"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF1B2A4A.toInt()) }
++            setOnClickListener { showSortOptions(kind) }
++        }
++        s.put(sort, 1220, 30, 320, 44)
++        // category tiles row
++        catOffset = catOffset.coerceIn(0, maxOf(0, cats.size - 10))
++        val catPage = BrowseIndex.page(cats, catOffset, 10)
++        val catViews = catPage.mapIndexed { i, c ->
++            val isSel = c.id == category
++            val v = TextView(context).apply {
++                text = vodCatTitle(c) + "\n" + VodBrowseStyles.arDigits(vodCountFor(c, kind))
++                textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
++                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-cat-${c.id}"
++                background = android.graphics.drawable.GradientDrawable().apply {
++                    cornerRadius = 16f; setColor(if (isSel) 0xFF2F6BFF.toInt() else 0xFF1B2A4A.toInt())
++                }
++                setOnClickListener { category = c.id; offset = 0; nextCatFocus = i; browse(kind); loadOpenedCategory(c) }
++            }
++            val x = 54 + i * 182
++            s.put(v, x, 160, 170, 110)
++            // horizontal focus handled by nextFocusLeft/Right wiring below
++            v.setOnFocusChangeListener { view, f -> view.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(120).start() }
++            v
++        }
++        // grid
++        val total = currentList.size
++        offset = offset.coerceIn(0, maxOf(0, total - 1))
++        val items = BrowseIndex.page(currentList, offset, 10)
++        val cards = items.mapIndexed { i, e ->
++            val col = i % 5; val row = i / 5
++            val x = 54 + col * 372; val y = 300 + row * 370
++            val v = TextView(context).apply {
++                text = VodBrowseStyles.displayTitle(e); textSize = 20f; setTextColor(Color.WHITE)
++                gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
++                setPadding(12, 0, 12, 44)
++                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
++                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-card-${e.id}"
++                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF16213A.toInt()); setStroke(2, 0xFF2A4A7A.toInt()) }
++                setOnClickListener { nextCardFocus = i; vodOpen(e) }
++                setOnKeyListener { _, key, event ->
++                    if (event.action != KeyEvent.ACTION_DOWN) false
++                    else if (key == KeyEvent.KEYCODE_DPAD_DOWN && row == 1 && offset + 10 < total) { offset += 10; nextCardFocus = i - 5; browse(kind); true }
++                    else if (key == KeyEvent.KEYCODE_DPAD_UP && row == 0 && offset > 0) { offset -= 10; nextCardFocus = i + 5; browse(kind); true }
++                    else false
++                }
++            }
++            s.put(v, x, y, 360, 350)
++            if (e.icon.isNotBlank()) artwork(e, x + 6, y + 6, 348, 280)
++            val badge = VodBrowseStyles.badgeFor(e)
++            if (badge != null) {
++                val b = vodLabel(VodBrowseStyles.lri(badge), x + 12, y + 12, 70, 32, 16f, Color.WHITE, true, true)
++                b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f; setColor(0xFFFF7A1A.toInt()) }
++                b.tag = "vod-badge-${e.id}"
++            }
++            val year = e.releaseYear?.let { VodBrowseStyles.arDigits(it) } ?: ""
++            if (year.isNotBlank()) vodLabel(VodBrowseStyles.lri(year), x + 12, y + 308, 336, 32, 18f, 0xFFB9BDD5.toInt(), false, true)
++            v.setOnFocusChangeListener { view, f ->
++                if (f) {
++                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFFFF7A1A.toInt()); setStroke(3, Color.WHITE) }
++                    view.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start()
++                } else {
++                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF16213A.toInt()); setStroke(2, 0xFF2A4A7A.toInt()) }
++                    view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
++                }
++            }
++            v
++        }
++        cards.forEachIndexed { i, v ->
++            v.nextFocusUpId = cards.getOrNull(i - 5)?.id ?: catViews.firstOrNull()?.id ?: v.id
++            v.nextFocusDownId = cards.getOrNull(i + 5)?.id ?: v.id
++            v.nextFocusLeftId = cards.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = cards.getOrNull(i + 1)?.id ?: v.id
++        }
++        catViews.forEachIndexed { i, v ->
++            v.nextFocusDownId = cards.firstOrNull()?.id ?: v.id
++            v.nextFocusUpId = search.id
++            v.nextFocusLeftId = catViews.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = catViews.getOrNull(i + 1)?.id ?: v.id
++        }
++        if (items.isEmpty()) vodLabel(if (!indexReady()) "جارٍ التحميل…" else "لا يوجد محتوى في هذه الفئة", 54, 420, 1200, 60, 30f, Color.WHITE)
++        BackButton.add(s, accent) { screen.back() }
++        focus(nextCardFocus?.let { cards.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: search)
++        nextCardFocus = null; nextCatFocus = null
++        s.mirrorAtlasScene()
++    }
++    private fun vodGold(kind: String) {
++        vodStageSetup("vod-gold-$kind", kind)
++        val s = stage!!
++        s.setBackgroundColor(android.graphics.Color.parseColor("#0C0A07"))
++        // soft gold glow top-right (gradient only, no blur)
++        val glow = View(context).apply {
++            background = android.graphics.drawable.GradientDrawable(
++                android.graphics.drawable.GradientDrawable.Orientation.TR_BL,
++                intArrayOf(0x44D4A64A.toInt(), 0x000C0A07.toInt())
++            )
++        }
++        s.put(glow, 0, 0, 1920, 420)
++        val title = if (kind == "movie") "الأفلام" else "المسلسلات"
++        val gt = vodLabel(title, 54, 30, 700, 80, 58f, 0xFFF7E3A1.toInt(), true, false, true)
++        gt.tag = "vod-gold-title"
++        vodTopBar(title, kind)
++        val cats = allCategories()
++        currentList = entries()
++        val total = currentList.size
++        val catName = allCategories().firstOrNull { it.id == category }?.let { vodCatTitle(it) } ?: "الكل"
++        val noun = if (kind == "movie") "فيلم" else "مسلسل"
++        vodLabel(catName + " · " + VodBrowseStyles.arCount(total, noun), 54, 120, 900, 40, 24f, 0xFFE9D9A8.toInt(), false, false, true).tag = "vod-gold-count"
++        // search + sort outline pills
++        val searchPill = TextView(context).apply {
++            text = "بحث"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(0xFFF7E3A1.toInt())
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-gold-search"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setStroke(2, 0xFFD4A64A.toInt()); setColor(Color.TRANSPARENT) }
++            setOnClickListener { showQuickSearch() }
++        }
++        s.put(searchPill, 1400, 120, 180, 48)
++        val sortPill = TextView(context).apply {
++            text = sortLabel(kind); textSize = 20f; gravity = Gravity.CENTER; setTextColor(0xFFF7E3A1.toInt())
++            id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++            tag = "vod-gold-sort"
++            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setStroke(2, 0xFFD4A64A.toInt()); setColor(Color.TRANSPARENT) }
++            setOnClickListener { showSortOptions(kind) }
++        }
++        s.put(sortPill, 1100, 120, 300, 48)
++        // category tabs text with gold underline
++        catOffset = catOffset.coerceIn(0, maxOf(0, cats.size - 10))
++        val catPage = BrowseIndex.page(cats, catOffset, 10)
++        val underline = View(context).apply {
++            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFD4A64A.toInt()); cornerRadius = 2f }
++        }
++        val catViews = catPage.mapIndexed { i, c ->
++            val isSel = c.id == category
++            val v = TextView(context).apply {
++                text = vodCatTitle(c); textSize = 22f; gravity = Gravity.CENTER
++                setTextColor(if (isSel) 0xFFF7E3A1.toInt() else 0xFF8A7A5A.toInt())
++                if (isSel) typeface = android.graphics.Typeface.DEFAULT_BOLD
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-cat-${c.id}"
++                setOnClickListener { category = c.id; offset = 0; nextCatFocus = i; browse(kind); loadOpenedCategory(c) }
++            }
++            val x = 54 + i * 182
++            s.put(v, x, 190, 170, 44)
++            if (isSel) {
++                val u = View(context).apply { background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFD4A64A.toInt()); cornerRadius = 2f } }
++                s.put(u, x + 10, 236, 150, 4)
++            }
++            v.setOnFocusChangeListener { view, f -> view.animate().scaleX(if (f) 1.04f else 1f).scaleY(if (f) 1.04f else 1f).setDuration(120).start() }
++            v
++        }
++        // grid 5-col horizontal cards: poster right, title, year, badge
++        offset = offset.coerceIn(0, maxOf(0, total - 1))
++        val items = BrowseIndex.page(currentList, offset, 10)
++        val cards = items.mapIndexed { i, e ->
++            val col = i % 5; val row = i / 5
++            val x = 54 + col * 372; val y = 300 + row * 380
++            val v = TextView(context).apply {
++                text = ""; textSize = 20f
++                id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
++                tag = "vod-card-${e.id}"
++                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF1A140B.toInt()); setStroke(2, 0xFF3D2F1A.toInt()) }
++                setOnClickListener { nextCardFocus = i; vodOpen(e) }
++                setOnKeyListener { _, key, event ->
++                    if (event.action != KeyEvent.ACTION_DOWN) false
++                    else if (key == KeyEvent.KEYCODE_DPAD_DOWN && row == 1 && offset + 10 < total) { offset += 10; nextCardFocus = i - 5; browse(kind); true }
++                    else if (key == KeyEvent.KEYCODE_DPAD_UP && row == 0 && offset > 0) { offset -= 10; nextCardFocus = i + 5; browse(kind); true }
++                    else false
++                }
++            }
++            s.put(v, x, y, 360, 360)
++            // poster on right side of card
++            if (e.icon.isNotBlank()) artwork(e, x + 224, y + 10, 126, 180)
++            val titleView = vodLabel(VodBrowseStyles.lri(VodBrowseStyles.displayTitle(e)), x + 12, y + 12, 210, 110, 20f, 0xFFF7E3A1.toInt(), false, false, false)
++            titleView.maxLines = 3; titleView.ellipsize = android.text.TextUtils.TruncateAt.END
++            titleView.tag = "vod-title-${e.id}"
++            titleView.gravity = Gravity.TOP or Gravity.LEFT
++            val year = e.releaseYear?.let { VodBrowseStyles.arDigits(it) } ?: ""
++            if (year.isNotBlank()) vodLabel(VodBrowseStyles.lri(year), x + 12, y + 124, 210, 28, 18f, 0xFFC9B78A.toInt(), false, false, false).tag = "vod-year-${e.id}"
++            val badge = VodBrowseStyles.badgeFor(e)
++            if (badge != null) {
++                val b = vodLabel(VodBrowseStyles.lri(badge) + " ULTRA HD", x + 12, y + 156, 210, 34, 14f, 0xFFF7E3A1.toInt(), true, false, false)
++                b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 10f; setStroke(1, 0xFFD4A64A.toInt()) }
++                b.tag = "vod-badge-${e.id}"
++            }
++            v.setOnFocusChangeListener { view, f ->
++                if (f) {
++                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF2A1F0D.toInt()); setStroke(3, 0xFFD4A64A.toInt()) }
++                    view.animate().scaleX(1.04f).scaleY(1.04f).setDuration(120).start()
++                } else {
++                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF1A140B.toInt()); setStroke(2, 0xFF3D2F1A.toInt()) }
++                    view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
++                }
++            }
++            v
++        }
++        cards.forEachIndexed { i, v ->
++            v.nextFocusUpId = cards.getOrNull(i - 5)?.id ?: catViews.firstOrNull()?.id ?: v.id
++            v.nextFocusDownId = cards.getOrNull(i + 5)?.id ?: v.id
++            v.nextFocusLeftId = cards.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = cards.getOrNull(i + 1)?.id ?: v.id
++        }
++        catViews.forEachIndexed { i, v ->
++            v.nextFocusDownId = cards.firstOrNull()?.id ?: v.id
++            v.nextFocusUpId = searchPill.id
++            v.nextFocusLeftId = catViews.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = catViews.getOrNull(i + 1)?.id ?: v.id
++        }
++        if (items.isEmpty()) vodLabel(if (!indexReady()) "جارٍ التحميل…" else "لا يوجد محتوى في هذه الفئة", 54, 420, 1200, 60, 30f, 0xFFF7E3A1.toInt())
++        BackButton.add(s, accent) { screen.back() }
++        focus(nextCardFocus?.let { cards.getOrNull(it) } ?: cards.firstOrNull() ?: catViews.firstOrNull() ?: searchPill)
++        nextCardFocus = null; nextCatFocus = null
++        s.mirrorAtlasScene()
++    }
++
+     private fun moveHint()=local("↑ ↓ Move   OK Save   BACK Cancel","↑ ↓ انقل العنصر   ·   OK حفظ   ·   رجوع إلغاء")
+     private fun showQuickSearch(){
+         if(!ensureBrowseIndex()){toast("المكتبة لسا عم تتحمّل");return}
+@@ -1401,6 +2024,7 @@ class ProviderUi(private val screen:UniverseScreen) {
+     }
+     private fun renderEpisodes(){
+         if(full)return
++        if(SeriesPageStyles.current(context)!="default"){renderEpisodesStyled();return}
+         reset();header(selected?.name.orEmpty(),atlasAlreadyLeft=true)
+         if(harak){
+             val entry=selected
+@@ -1474,6 +2098,586 @@ class ProviderUi(private val screen:UniverseScreen) {
+         text(if(atlas)"${all.size} حلقة   ·   ↑ ↓ المزيد من الحلقات" else "${all.size} episodes   ·   ↑ ↓ More episodes",620,985,1200,60,25f)
+         focus(if(nextSeasonFocus!=null)rows.getOrNull(nextSeasonFocus!!) else if(atlas&&nextEpisodeFocus==null)rows.firstOrNull()?:eps.firstOrNull() else eps.getOrNull((nextEpisodeFocus?:0).coerceAtMost(eps.lastIndex.coerceAtLeast(0)))?:rows.firstOrNull());nextSeasonFocus=null;nextEpisodeFocus=null
+     }
++    // -------------------------------------------------------------------------
++    // Series page styles (Settings > Series page style). Default = "current
++    // layout" reproduces the original renderEpisodes(); the four styled
++    // variants share the same loading, resume and autoplay state.
++    // -------------------------------------------------------------------------
++    private data class StyledSeries(
++        val entry: MediaEntry,
++        val seasons: List<Int>,
++        val all: List<MediaEntry>,
++        val resumeEpisode: MediaEntry?,
++        val resumePoint: ResumePoint?
++    )
++
++    private var styledFocusTag: String? = null
++
++    private fun styledData(): StyledSeries? {
++        val entry = selected ?: return null
++        val resumePoint = progressStore().read()
++            ?.takeIf { it.kind == "episode" && episodeList.any { e -> e.id == it.id && e.season == it.season } }
++        val seasons = episodeList.map { it.season }.distinct().sorted()
++        if (season !in seasons) season = seasons.firstOrNull() ?: 0
++        val all = episodeList.filter { it.season == season }
++        val resumeEpisode = resumePoint?.let { pt -> episodeList.firstOrNull { it.id == pt.id && it.season == pt.season } }
++        return StyledSeries(entry, seasons, all, resumeEpisode, resumePoint)
++    }
++
++    private fun styledSeasonLabel(n: Int) =
++        if (n <= 0) "بلا موسم محدد" else SeriesPageStyles.arWord("الموسم", n)
++
++    private fun styledMeta(entry: MediaEntry, season: Int, count: Int): String {
++        val parts = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
++        entry.releaseYear?.let { parts += SeriesPageStyles.arDigits(it) }
++        parts += styledSeasonLabel(season)
++        parts += SeriesPageStyles.arDigits(count) + " حلقة"
++        return parts.joinToString(" · ")
++    }
++
++    private fun styledEpisodeNumber(e: MediaEntry, all: List<MediaEntry>): Int {
++        val idx = all.indexOf(e)
++        return (e.episodeNumber ?: (if (idx >= 0) idx + 1 else 1)).coerceAtLeast(1)
++    }
++
++    private fun styledEpisodeTitle(e: MediaEntry, number: Int): String =
++        e.name.ifBlank { SeriesPageStyles.arWord("الحلقة", number) }
++
++    private fun styledProgressFraction(e: MediaEntry, data: StyledSeries): Float {
++        val pt = data.resumePoint ?: return 0f
++        if (pt.id != e.id || pt.durationMs <= 0) return 0f
++        return (pt.positionMs.toFloat() / pt.durationMs.toFloat()).coerceIn(0f, 1f)
++    }
++
++    private fun styledWatched(e: MediaEntry) = identity(e) in recents
++
++    private fun styledPlay(e: MediaEntry, positionMs: Long = 0L) {
++        recents.add(identity(e)); saveState(); playChecked(e, positionMs); fullscreen()
++    }
++
++    private fun styledBg(top: Int, bottom: Int) {
++        val bg = View(context).apply {
++            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom))
++            isFocusable = false
++        }
++        stage!!.put(bg, 0, 0, 1920, 1080)
++        stage!!.findViewWithTag<View>("universe-back")?.bringToFront()
++    }
++
++    private fun styledBox(bg: Int, stroke: Int?, radius: Float): GradientDrawable =
++        GradientDrawable().apply {
++            setColor(bg)
++            if (stroke != null) setStroke(if (radius > 0f) 5 else 2, stroke)
++            cornerRadius = radius
++        }
++
++    // Focusable styled button: focus = 120ms scale (1.0 -> target) + new background.
++    private fun sButton(
++        label: String, x: Int, y: Int, w: Int, h: Int, size: Float,
++        bgN: Int, bgF: Int, stroke: Int, txt: Int,
++        corner: Float = 16f, scaleT: Float = 1.05f, strokeN: Int? = null, action: () -> Unit
++    ): TextView {
++        val v = text(label, x, y, w, h, size)
++        v.setTextColor(txt)
++        v.typeface = Typeface.create("sans-serif", Typeface.BOLD)
++        v.gravity = Gravity.CENTER
++        v.id = View.generateViewId()
++        v.isFocusable = true; v.isFocusableInTouchMode = true; v.isClickable = true
++        v.setPadding(20, 0, 20, 0)
++        v.setOnClickListener { action() }
++        v.setOnFocusChangeListener { view, focused ->
++            val s = if (focused) scaleT else 1f
++            view.animate().scaleX(s).scaleY(s).setDuration(120).start()
++            view.background = styledBox(if (focused) bgF else bgN, if (focused) stroke else (strokeN ?: stroke), corner)
++        }
++        v.background = styledBox(bgN, strokeN ?: stroke, corner)
++        return v
++    }
++
++    private fun sText(
++        s: String, x: Int, y: Int, w: Int, h: Int, size: Float,
++        color: Int = Color.WHITE, lines: Int = 1, right: Boolean = false,
++        bold: Boolean = false, gradient: Pair<Int, Int>? = null
++    ): TextView {
++        val v = text(s, x, y, w, h, size)
++        v.setTextColor(color)
++        v.maxLines = lines
++        v.ellipsize = android.text.TextUtils.TruncateAt.END
++        v.gravity = (if (right) Gravity.RIGHT else Gravity.CENTER_VERTICAL) or Gravity.CENTER_VERTICAL
++        if (bold) v.typeface = Typeface.create("sans-serif", Typeface.BOLD)
++        if (gradient != null) {
++            v.post {
++                v.paint.shader = LinearGradient(
++                    0f, 0f, v.width.toFloat(), 0f,
++                    gradient.first, gradient.second, Shader.TileMode.CLAMP
++                )
++            }
++        }
++        return v
++    }
++
++    private fun sLabel(s: String, x: Int, y: Int, w: Int, h: Int, size: Float, color: Int): TextView {
++        val v = sText(s, x, y, w, h, size, color, 1, right = false)
++        v.gravity = Gravity.CENTER_VERTICAL
++        v.background = styledBox(color, null, h / 2f)
++        v.setTextColor(Color.BLACK)
++        return v
++    }
++
++    private fun sDivider(x: Int, y: Int, w: Int, color: Int) {
++        stage!!.put(View(context).apply { setBackgroundColor(color); isFocusable = false }, x, y, w, 2)
++    }
++
++    private fun styledAutoplayLabel() =
++        "التشغيل التلقائي: " + if (autoPlayNextEnabled()) "مفعّل" else "مقفل"
++
++    private fun styledAutoplayToggle(tag: String = "series-autoplay"): (Int, Int, Int, Int, Float, Int, Int, Int, Int, Float, Float) -> TextView =
++        { x, y, w, h, size, bgN, bgF, stroke, txt, corner, scaleT ->
++            sButton(styledAutoplayLabel(), x, y, w, h, size, bgN, bgF, stroke, txt, corner, scaleT) {
++                styledFocusTag = tag; toggleAutoPlayNext(); renderEpisodes()
++            }.apply { this.tag = tag }
++        }
++
++    private fun sProgressBar(x: Int, y: Int, w: Int, fraction: Float, track: Int, fill: Int, h: Int = 8) {
++        val t = View(context).apply { background = styledBox(track, null, h / 2f); isFocusable = false }
++        stage!!.put(t, x, y, w, h)
++        val fw = (w * fraction).toInt().coerceAtLeast(0)
++        if (fw > 0) {
++            val f = View(context).apply { background = styledBox(fill, null, h / 2f); isFocusable = false }
++            stage!!.put(f, x + w - fw, y, fw, h)
++        }
++    }
++
++    private fun sResumeButton(
++        data: StyledSeries, x: Int, y: Int, w: Int, h: Int, size: Float,
++        bgN: Int, bgF: Int, stroke: Int, txt: Int, corner: Float, scaleT: Float = 1.05f
++    ): TextView? {
++        val ep = data.resumeEpisode ?: return null
++        val pt = data.resumePoint ?: return null
++        val n = styledEpisodeNumber(ep, data.all)
++        val label = SeriesPageStyles.arWord("استكمال الحلقة", n) + " · " + SeriesPageStyles.arDigits(PlaybackProgressStore.formatTime(pt.positionMs))
++        val b = sButton(label, x, y, w, h, size, bgN, bgF, stroke, txt, corner, scaleT) {
++            styledPlay(ep, pt.positionMs)
++        }.apply { tag = "series-resume" }
++        if (pt.durationMs > 0) sProgressBar(x + 24, y + h - 22, w - 48, pt.positionMs.toFloat() / pt.durationMs, 0x44FFFFFF, stroke, 6)
++        return b
++    }
++
++    private fun styledInitialFocus(
++        data: StyledSeries, resume: TextView?, episodes: List<TextView>, seasons: List<TextView>
++    ) {
++        val target = styledFocusTag?.let { stage!!.findViewWithTag<View>(it) }
++        styledFocusTag = null
++        when {
++            target != null -> focus(target)
++            resume != null -> focus(resume)
++            nextEpisodeFocus != null -> {
++                val i = (nextEpisodeFocus ?: 0).coerceIn(0, maxOf(0, episodes.lastIndex))
++                focus(episodes.getOrNull(i) ?: seasons.firstOrNull())
++                nextEpisodeFocus = null
++            }
++            episodes.isNotEmpty() -> focus(episodes.first())
++            else -> focus(seasons.firstOrNull())
++        }
++    }
++
++    private fun renderEpisodesStyled() {
++        if (full) return
++        reset()
++        val data = styledData()
++        val name = selected?.name.orEmpty()
++        when (SeriesPageStyles.current(context)) {
++            "cinematic" -> renderStyledCinematic(data, name)
++            "tiles" -> renderStyledTiles(data, name)
++            "siderail" -> renderStyledSideRail(data, name)
++            "gold" -> renderStyledGold(data, name)
++            else -> renderEpisodes() // unreachable; default keeps original path
++        }
++    }
++
++    // ---- shared season chips ---------------------------------------------------
++    private fun sSeasonChips(
++        data: StyledSeries, x: Int, y: Int, chipW: Int, chipH: Int, gap: Int,
++        size: Float, selBg: Int, selTxt: Int, bg: Int, txt: Int, stroke: Int
++    ): List<TextView> {
++        val page = 10
++        seasonOffset = seasonOffset.coerceIn(0, maxOf(0, data.seasons.size - page))
++        return data.seasons.drop(seasonOffset).take(page).mapIndexed { i, n ->
++            val selected = n == season
++            sButton(
++                styledSeasonLabel(n), x + i * (chipW + gap), y, chipW, chipH, size,
++                if (selected) selBg else bg, bg, if (selected) selTxt else stroke,
++                if (selected) selTxt else txt, chipH / 2f
++            ) {
++                season = n; episodeOffset = 0; renderEpisodes()
++            }.also { v ->
++                v.tag = "series-season-$i"
++                v.setOnKeyListener { _, key, event ->
++                    if (event.action != 0) false
++                    else if (key == 22 && i == page - 1 && seasonOffset + page < data.seasons.size) {
++                        seasonOffset++; nextSeasonFocus = page - 1; renderEpisodes(); true
++                    } else if (key == 21 && i == 0 && seasonOffset > 0) {
++                        seasonOffset--; nextSeasonFocus = 0; renderEpisodes(); true
++                    } else false
++                }
++            }
++        }
++    }
++
++    // ---- 1) Cinematic ----------------------------------------------------------
++    // Outlined meta pills laid out right-to-left ending at xRight.
++    private fun sPills(items: List<String>, xRight: Int, y: Int, h: Int, size: Float, outline: Int, txt: Int) {
++        var x = xRight
++        for (label in items.asReversed()) {
++            val w = (30 + label.length * 15).coerceAtLeast(96)
++            x -= w
++            val v = text(label, x, y, w, h, size)
++            v.setTextColor(txt)
++            v.gravity = Gravity.CENTER
++            v.background = styledBox(0x14FFFFFF.toInt(), outline, h / 2f)
++            x -= 14
++        }
++    }
++
++    private fun styledPoster(entry: MediaEntry, x: Int, y: Int, w: Int, h: Int, top: Int, bottom: Int) {
++        if (entry.icon.isNotBlank()) { artwork(entry, x, y, w, h); return }
++        val bg = View(context).apply {
++            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply { cornerRadius = 24f }
++            isFocusable = false
++        }
++        stage!!.put(bg, x, y, w, h)
++        val tri = sText("△", x, y + h / 3, w, h / 2, 120f, 0x88FFFFFF.toInt())
++        tri.gravity = Gravity.CENTER
++        val t = sText(entry.name, x + 16, y + h - 84, w - 32, 64, 34f, Color.WHITE, right = true, bold = true)
++        t.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
++    }
++
++    private fun styledDurationMin(e: MediaEntry): String =
++        e.durationSeconds?.let { SeriesPageStyles.arDigits(((it + 59) / 60).toInt()) + " د" } ?: ""
++
++    // ---- 1) Cinematic ----------------------------------------------------------
++    private fun renderStyledCinematic(data: StyledSeries?, name: String) {
++        styledBg(0xff3B2A6B.toInt(), 0xff07070C.toInt())
++        header("", atlasAlreadyLeft = true)
++        if (data == null || data.seasons.isEmpty()) {
++            sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
++            focus(stage!!.findViewWithTag<View>("universe-back")); return
++        }
++        val violet = 0xff8B6CFF.toInt()
++        // Right half: label, huge title, meta pills, description, buttons.
++        sText("مسلسل · " + styledSeasonLabel(season), 960, 150, 900, 48, 28f, violet, right = true)
++        sText(name, 960, 200, 900, 130, 84f, Color.WHITE, lines = 1, right = true, bold = true)
++        val pillItems = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
++        data.entry.releaseYear?.let { pillItems += SeriesPageStyles.arDigits(it) }
++        pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
++        sPills(pillItems, 1860, 345, 46, 24f, violet, 0xe8e2ff.toInt())
++        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 960, 410, 900, 96, 26f, 0xffb9b3d6.toInt(), lines = 3, right = true)
++        val autoplay = styledAutoplayToggle().invoke(960, 535, 390, 84, 26f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), 0x66FFFFFF.toInt(), Color.WHITE, 24f, 1.05f)
++        val restart = sButton("↻ من البداية", 1370, 535, 240, 84, 26f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), 0x66FFFFFF.toInt(), Color.WHITE, 24f) {
++            data.resumeEpisode?.let { styledPlay(it, 0L) }
++        }.apply {
++            tag = "series-restart"; isEnabled = data.resumeEpisode != null; alpha = if (data.resumeEpisode != null) 1f else 0.45f
++        }
++        val resume = sResumeButton(data, 1630, 535, 230, 84, 24f, Color.WHITE, 0xffe9e3ff.toInt(), violet, 0xff3B2A6B.toInt(), 24f)
++        // Left half: season chips (right-aligned to the list) + episode rows.
++        val chipCount = data.seasons.drop(seasonOffset).take(minOf(10, data.seasons.size - seasonOffset)).size
++        val chipStart = 920 - (chipCount * 176 + (chipCount - 1) * 12).coerceAtLeast(176)
++        val chips = sSeasonChips(data, chipStart, 150, 176, 64, 12, 26f, violet, Color.WHITE, 0x26FFFFFF.toInt(), Color.WHITE, violet)
++        episodeOffset = episodeOffset.coerceIn(0, maxOf(0, data.all.size - 1))
++        val page = 10
++        val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
++            val number = styledEpisodeNumber(e, data.all)
++            val y = 240 + i * 76
++            val row = sButton("", 60, y, 860, 68, 26f, 0x1AFFFFFF.toInt(), 0x33FFFFFF.toInt(), violet, Color.WHITE, 14f) {
++                styledPlay(e)
++            }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
++            sText("%02d".format(number), 800, y, 100, 68, 34f, violet, right = true, bold = true)
++            sText(styledEpisodeTitle(e, number), 180, y + 4, 600, 60, 26f, Color.WHITE, lines = 1, right = true)
++            sText(styledDurationMin(e), 76, y, 120, 68, 22f, 0xffb9b3d6.toInt()).apply {
++                textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
++            }
++            val frac = if (styledWatched(e)) 1f else styledProgressFraction(e, data)
++            if (frac > 0f) sProgressBar(200, y + 32, 180, frac, 0x33FFFFFF.toInt(), violet, 4)
++            row.also { v ->
++                v.setOnKeyListener { _, key, event ->
++                    if (event.action != 0) false
++                    else if (key == 20 && i >= page - 1 && episodeOffset + page < data.all.size) {
++                        episodeOffset += page; nextEpisodeFocus = 0; renderEpisodes(); true
++                    } else if (key == 19 && i == 0 && episodeOffset > 0) {
++                        episodeOffset = maxOf(0, episodeOffset - page); nextEpisodeFocus = page - 1; renderEpisodes(); true
++                    } else false
++                }
++            }
++        }
++        chips.forEachIndexed { i, v ->
++            v.nextFocusDownId = eps.firstOrNull()?.id ?: v.id
++            v.nextFocusUpId = stage!!.findViewWithTag<View>("universe-back")?.id ?: v.id
++            v.nextFocusLeftId = chips.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = chips.getOrNull(i + 1)?.id ?: v.id
++        }
++        eps.forEach { it.nextFocusUpId = chips.firstOrNull()?.id ?: it.id }
++        resume?.nextFocusDownId = autoplay.id
++        resume?.nextFocusLeftId = restart.id; resume?.nextFocusRightId = restart.id
++        restart.nextFocusLeftId = resume?.id ?: restart.id; restart.nextFocusRightId = autoplay.id
++        restart.nextFocusDownId = autoplay.id
++        autoplay.nextFocusRightId = restart.id; autoplay.nextFocusLeftId = restart.id
++        autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: eps.firstOrNull()?.id ?: autoplay.id
++        sText("OK للتشغيل  ◀ ▶ للتنقل بين الأزرار والحلقات", 1100, 1005, 760, 40, 22f, 0xffb9b3d6.toInt(), right = true)
++        styledInitialFocus(data, resume, eps, chips)
++    }
++
++    // ---- 2) Tiles --------------------------------------------------------------
++    private fun renderStyledTiles(data: StyledSeries?, name: String) {
++        styledBg(0xff0D1B3D.toInt(), 0xff05070F.toInt())
++        header("", atlasAlreadyLeft = true)
++        if (data == null || data.seasons.isEmpty()) {
++            sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
++            focus(stage!!.findViewWithTag<View>("universe-back")); return
++        }
++        val blue = 0xff518DF4.toInt()
++        styledPoster(data.entry, 1620, 88, 250, 342, 0xff2E62C9.toInt(), 0xff12264F.toInt())
++        sText(name, 1060, 60, 540, 100, 60f, Color.WHITE, lines = 1, right = true, bold = true)
++        val pillItems = mutableListOf(SeriesPageStyles.lri("4K"), "عربي")
++        data.entry.releaseYear?.let { pillItems += SeriesPageStyles.arDigits(it) }
++        pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
++        sPills(pillItems, 1590, 195, 48, 24f, 0x88518DF4.toInt(), 0xffcfe4ff.toInt())
++        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 900, 260, 690, 96, 25f, 0xffa9bfd9.toInt(), lines = 3, right = true)
++        val resume = sResumeButton(data, 1230, 390, 360, 76, 26f, 0xffFFB636.toInt(), 0xffFF7A1A.toInt(), Color.WHITE, 0xFF1A1206.toInt(), 20f)
++        val autoplay = styledAutoplayToggle().invoke(870, 390, 350, 76, 24f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), blue, Color.WHITE, 20f, 1.05f)
++        sText("الحلقات", 1640, 520, 220, 56, 36f, Color.WHITE, right = true, bold = true)
++        val chips = sSeasonChips(data, 60, 520, 170, 56, 12, 25f, blue, Color.WHITE, 0x26FFFFFF.toInt(), Color.WHITE, blue)
++        episodeOffset = episodeOffset.coerceIn(0, maxOf(0, data.all.size - 1))
++        val page = 10
++        val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
++            val number = styledEpisodeNumber(e, data.all)
++            val col = i % 5; val rowIdx = i / 5
++            val x = 60 + (4 - col) * 368; val y = 610 + rowIdx * 184
++            val tile = sButton("", x, y, 340, 170, 24f, 0xff152244.toInt(), 0xffFF7A1A.toInt(), Color.WHITE, Color.WHITE, 18f, 1.07f) {
++                styledPlay(e)
++            }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
++            sText(SeriesPageStyles.arWord("الحلقة", number), x + 24, y + 16, 292, 36, 22f, 0xff9fc0f5.toInt(), right = true)
++            sText(styledEpisodeTitle(e, number), x + 24, y + 56, 292, 40, 24f, Color.WHITE, lines = 1, right = true)
++            sText("%02d".format(number), x + 24, y + 96, 130, 64, 56f, 0x33FFFFFF.toInt(), bold = true)
++            if (styledWatched(e)) {
++                val dot = View(context).apply { background = styledBox(blue, null, 22f); isFocusable = false }
++                stage!!.put(dot, x + 16, y + 16, 44, 44)
++                val check = sText("✓", x + 16, y + 18, 44, 40, 26f, Color.WHITE, bold = true)
++                check.gravity = Gravity.CENTER
++            }
++            val frac = styledProgressFraction(e, data)
++            if (frac > 0f) sProgressBar(x + 24, y + 152, 292, frac, 0x33FFFFFF.toInt(), blue, 5)
++            tile.also { v ->
++                v.setOnKeyListener { _, key, event ->
++                    if (event.action != 0) false
++                    else if (key == 20 && rowIdx == 1 && episodeOffset + page < data.all.size) {
++                        episodeOffset += page; nextEpisodeFocus = 0; renderEpisodes(); true
++                    } else if (key == 19 && rowIdx == 0 && episodeOffset > 0) {
++                        episodeOffset = maxOf(0, episodeOffset - page); nextEpisodeFocus = page - 1; renderEpisodes(); true
++                    } else false
++                }
++            }
++        }
++        eps.forEachIndexed { i, v ->
++            v.nextFocusUpId = if (i < 5) (chips.firstOrNull()?.id ?: v.id) else eps[i - 5].id
++            v.nextFocusDownId = eps.getOrNull(i + 5)?.id ?: v.id
++            v.nextFocusRightId = eps.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusLeftId = eps.getOrNull(i + 1)?.id ?: v.id
++        }
++        chips.forEachIndexed { i, v ->
++            v.nextFocusDownId = eps.getOrNull(i)?.id ?: eps.firstOrNull()?.id ?: v.id
++            v.nextFocusLeftId = chips.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = chips.getOrNull(i + 1)?.id ?: v.id
++        }
++        if (resume != null) { resume.nextFocusDownId = autoplay.id; resume.nextFocusLeftId = autoplay.id; resume.nextFocusRightId = autoplay.id }
++        autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: autoplay.id
++        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xffa9bfd9.toInt())
++        styledInitialFocus(data, resume, eps, chips)
++    }
++
++    // ---- 3) Side rail ----------------------------------------------------------
++    private fun renderStyledSideRail(data: StyledSeries?, name: String) {
++        styledBg(0xff141419.toInt(), 0xff0A0A0D.toInt())
++        header("", atlasAlreadyLeft = true)
++        if (data == null || data.seasons.isEmpty()) {
++            sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
++            focus(stage!!.findViewWithTag<View>("universe-back")); return
++        }
++        val lavender = 0xffE9E3FF.toInt()
++        // Right rail (520dp): poster, title, meta, description, season pill.
++        styledPoster(data.entry, 1420, 60, 440, 560, 0xff5B48D6.toInt(), 0xff23203A.toInt())
++        sText(name, 1420, 640, 440, 90, 44f, Color.WHITE, lines = 1, right = true, bold = true)
++        sText(styledMeta(data.entry, season, data.all.size), 1420, 740, 440, 40, 23f, 0xc9c4d6.toInt(), right = true)
++        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 1420, 790, 440, 84, 24f, 0xa9a3b8.toInt(), lines = 3, right = true)
++        val railSeasons = data.seasons.mapIndexed { i, n ->
++            val sel = n == season
++            sButton(styledSeasonLabel(n), 1420, 900 + i * 56, 440, 48, 24f,
++                if (sel) lavender else 0x22FFFFFF.toInt(), 0x33FFFFFF.toInt(), lavender,
++                if (sel) 0xFF23203A.toInt() else Color.WHITE, 10f) {
++                season = n; episodeOffset = 0; renderEpisodes()
++            }.apply { tag = "series-season-$i"; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
++        }
++        // Left area: actions row then the episode table.
++        sText("الحلقات", 1100, 55, 240, 64, 34f, Color.WHITE, right = true, bold = true)
++        val resume = sResumeButton(data, 60, 55, 320, 64, 25f, 0x3B2A6B, 0x4B3A8B.toInt(), lavender, Color.WHITE, 20f)
++        val autoplay = styledAutoplayToggle().invoke(400, 55, 380, 64, 24f, 0x22FFFFFF.toInt(), 0x33FFFFFF.toInt(), lavender, Color.WHITE, 20f, 1.05f)
++        episodeOffset = episodeOffset.coerceIn(0, maxOf(0, data.all.size - 1))
++        val page = 11
++        val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
++            val number = styledEpisodeNumber(e, data.all)
++            val y = 150 + i * 74
++            val row = sButton("", 60, y, 1300, 64, 25f, 0x00FFFFFF.toInt(), lavender, lavender, Color.WHITE, 10f, strokeN = null) {
++                styledPlay(e)
++            }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
++            val circle = View(context).apply {
++                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xff2A2F4A.toInt()) }
++                isFocusable = false; visibility = View.GONE
++            }
++            stage!!.put(circle, 1300, y + 10, 44, 44)
++            val play = sText("▶", 1300, y + 12, 44, 40, 20f, Color.WHITE)
++            play.gravity = Gravity.CENTER
++            play.visibility = View.GONE
++            val rowFocus = row.onFocusChangeListener
++            row.setOnFocusChangeListener { v, f ->
++                rowFocus?.onFocusChange(v, f)
++                circle.visibility = if (f) View.VISIBLE else View.GONE
++                play.visibility = if (f) View.VISIBLE else View.GONE
++            }
++            sText("%02d".format(number), 1230, y, 60, 64, 26f, 0xc9c4d6.toInt(), right = true, bold = true)
++            sText(styledEpisodeTitle(e, number), 200, y, 1010, 64, 25f, Color.WHITE, lines = 1, right = true)
++            val pt = data.resumePoint
++            val status = when {
++                pt != null && pt.id == e.id -> {
++                    val remain = ((pt.durationMs - pt.positionMs + 59999) / 60000).toInt()
++                    "باقي " + SeriesPageStyles.arDigits(remain) + " د"
++                }
++                styledWatched(e) -> "✓ شوهدت"
++                else -> styledDurationMin(e)
++            }
++            if (status.isNotEmpty()) sText(status, 76, y, 220, 64, 24f,
++                if (status.contains("شوهدت")) 0x7dffab.toInt() else 0xc9c4d6.toInt()).apply {
++                textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
++            }
++            sDivider(60, y + 66, 1300, 0x22FFFFFF.toInt())
++            row.also { v ->
++                v.setOnKeyListener { _, key, event ->
++                    if (event.action != 0) false
++                    else if (key == 20 && i >= page - 1 && episodeOffset + page < data.all.size) {
++                        episodeOffset += page; nextEpisodeFocus = 0; renderEpisodes(); true
++                    } else if (key == 19 && i == 0 && episodeOffset > 0) {
++                        episodeOffset = maxOf(0, episodeOffset - page); nextEpisodeFocus = page - 1; renderEpisodes(); true
++                    } else false
++                }
++            }
++        }
++        eps.forEachIndexed { i, v ->
++            v.nextFocusUpId = if (i == 0) (resume?.id ?: autoplay.id) else eps[i - 1].id
++            v.nextFocusDownId = eps.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusLeftId = railSeasons.firstOrNull()?.id ?: v.id
++            v.nextFocusRightId = v.id
++        }
++        railSeasons.forEachIndexed { i, v ->
++            v.nextFocusDownId = railSeasons.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusUpId = railSeasons.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusLeftId = eps.firstOrNull()?.id ?: v.id
++        }
++        resume?.nextFocusDownId = eps.firstOrNull()?.id ?: resume.id
++        resume?.nextFocusLeftId = autoplay.id; resume?.nextFocusRightId = autoplay.id
++        autoplay.nextFocusDownId = eps.firstOrNull()?.id ?: autoplay.id
++        autoplay.nextFocusLeftId = resume?.id ?: autoplay.id; autoplay.nextFocusRightId = resume?.id ?: autoplay.id
++        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, 0xc9c4d6.toInt())
++        styledInitialFocus(data, resume, eps, railSeasons)
++    }
++
++    // ---- 4) Gold luxury --------------------------------------------------------
++    private fun renderStyledGold(data: StyledSeries?, name: String) {
++        styledBg(0xff0C0A07.toInt(), 0xff0C0A07.toInt())
++        header("", atlasAlreadyLeft = true)
++        if (data == null || data.seasons.isEmpty()) {
++            sText("لا توجد حلقات في هذا المصدر", 100, 380, 1700, 100, 38f)
++            focus(stage!!.findViewWithTag<View>("universe-back")); return
++        }
++        val gold = 0xffD4A64A.toInt()
++        val goldLight = 0xffF7E3A1.toInt()
++        val beige = 0xffe8dcc0.toInt()
++        sText(name, 960, 60, 900, 110, 76f, goldLight, lines = 1, right = true, bold = true,
++            gradient = goldLight to gold)
++        sText(styledMeta(data.entry, season, data.all.size), 960, 180, 900, 44, 26f, beige, right = true)
++        sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 960, 230, 900, 90, 24f, beige, lines = 3, right = true)
++        // Continue card top-left (hidden entirely when there is no progress).
++        val ep = data.resumeEpisode
++        val pt = data.resumePoint
++        if (ep != null) {
++            text("", 60, 60, 560, 270, 26f).apply {
++                background = styledBox(0x1AD4A64A.toInt(), gold, 24f); isFocusable = false
++            }
++            sText("تابع من حيث وقفت", 100, 84, 480, 44, 26f, goldLight, bold = true)
++            val n = styledEpisodeNumber(ep, data.all)
++            sText(SeriesPageStyles.arWord("الحلقة", n) + " · " + SeriesPageStyles.lri(styledEpisodeTitle(ep, n)), 100, 135, 480, 44, 26f, beige, lines = 1)
++            if (pt != null && pt.durationMs > 0) {
++                sProgressBar(100, 225, 480, pt.positionMs.toFloat() / pt.durationMs, 0x33D4A64A.toInt(), gold, 6)
++            }
++            sButton("استكمال من " + (pt?.let { SeriesPageStyles.arDigits(PlaybackProgressStore.formatTime(it.positionMs)) } ?: "") + " ▶", 100, 250, 480, 64, 24f, gold, goldLight, gold, 0xFF1A1206.toInt(), 16f) {
++                styledPlay(ep, pt?.positionMs ?: 0L)
++            }.apply { tag = "series-resume" }
++        }
++        sDivider(960, 380, 900, 0x66D4A64A.toInt())
++        val autoplay = styledAutoplayToggle().invoke(60, 405, 420, 66, 25f, 0x1AD4A64A.toInt(), 0x2AD4A64A.toInt(), gold, beige, 18f, 1.05f)
++        val chipCount = data.seasons.drop(seasonOffset).take(minOf(10, data.seasons.size - seasonOffset)).size
++        val chipStart = 1860 - (chipCount * 170 + (chipCount - 1) * 12).coerceAtLeast(170)
++        val chips = sSeasonChips(data, chipStart, 405, 170, 56, 12, 25f, gold, 0xFF1A1206.toInt(), 0x1AD4A64A.toInt(), goldLight, gold)
++        episodeOffset = episodeOffset.coerceIn(0, maxOf(0, data.all.size - 1))
++        val page = 10
++        val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
++            val number = styledEpisodeNumber(e, data.all)
++            val col = i % 5; val rowIdx = i / 5
++            val x = 60 + (4 - col) * 368; val y = 500 + rowIdx * 214
++            val cd = sButton("", x, y, 340, 190, 24f, 0xff1A1510.toInt(), 0xff2A2114.toInt(), gold, beige, 18f, 1.05f) {
++                styledPlay(e)
++            }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
++            sText(SeriesPageStyles.lri("EP") + " " + "%02d".format(number), x + 24, y + 16, 200, 36, 22f, goldLight, bold = true)
++            sText(styledEpisodeTitle(e, number), x + 24, y + 56, 292, 40, 24f, beige, lines = 1, right = true)
++            if (styledWatched(e)) sText("✓", x + 24, y + 132, 60, 40, 30f, gold, bold = true)
++            val frac = styledProgressFraction(e, data)
++            if (frac > 0f) sProgressBar(x + 24, y + 168, 292, frac, 0x33D4A64A.toInt(), gold, 5)
++            cd.also { v ->
++                v.setOnKeyListener { _, key, event ->
++                    if (event.action != 0) false
++                    else if (key == 20 && rowIdx == 1 && episodeOffset + page < data.all.size) {
++                        episodeOffset += page; nextEpisodeFocus = 0; renderEpisodes(); true
++                    } else if (key == 19 && rowIdx == 0 && episodeOffset > 0) {
++                        episodeOffset = maxOf(0, episodeOffset - page); nextEpisodeFocus = page - 1; renderEpisodes(); true
++                    } else false
++                }
++            }
++        }
++        eps.forEachIndexed { i, v ->
++            v.nextFocusUpId = if (i < 5) (chips.firstOrNull()?.id ?: autoplay.id) else eps[i - 5].id
++            v.nextFocusDownId = eps.getOrNull(i + 5)?.id ?: v.id
++            v.nextFocusRightId = eps.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusLeftId = eps.getOrNull(i + 1)?.id ?: v.id
++        }
++        chips.forEachIndexed { i, v ->
++            v.nextFocusDownId = eps.getOrNull(i)?.id ?: eps.firstOrNull()?.id ?: v.id
++            v.nextFocusLeftId = chips.getOrNull(i - 1)?.id ?: v.id
++            v.nextFocusRightId = chips.getOrNull(i + 1)?.id ?: v.id
++            v.nextFocusUpId = autoplay.id
++        }
++        autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: eps.firstOrNull()?.id ?: autoplay.id
++        autoplay.nextFocusRightId = chips.firstOrNull()?.id ?: autoplay.id
++        sText("${SeriesPageStyles.arDigits(data.all.size)} حلقة", 60, 985, 400, 30, 22f, beige)
++        // Initial focus: resume if progress, else episode 1.
++        val target = styledFocusTag?.let { stage!!.findViewWithTag<View>(it) }
++        styledFocusTag = null
++        when {
++            target != null -> focus(target)
++            nextEpisodeFocus != null -> { focus(eps.getOrNull((nextEpisodeFocus ?: 0).coerceIn(0, maxOf(0, eps.lastIndex))) ?: chips.firstOrNull()); nextEpisodeFocus = null }
++            ep != null -> focus(stage!!.findViewWithTag<View>("series-resume") ?: eps.firstOrNull())
++            eps.isNotEmpty() -> focus(eps.first())
++            else -> focus(chips.firstOrNull())
++        }
++    }
++
++
+     private fun fullscreenSubtitle(item:MediaEntry):String{
+         val parent=selected?.takeIf{it.kind=="series" && item.kind=="episode"}
+         val categoryName=snapshot?.categories?.firstOrNull{it.kind==item.kind && it.id==item.categoryId}?.name.orEmpty()
+@@ -1618,6 +2822,15 @@ class ProviderUi(private val screen:UniverseScreen) {
+         if(!dpad)return false
+         if(panelSelected && !panel.tick())return true
+         val controls=fullscreenControls?:return false
++        // In the floating live bar, channel up/down always zaps, including while
++        // the bar is visible; left/right remain available to wake/navigate it.
++        if(controls.pillStyleActive && (key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN)){
++            val hidden=controls.visibility!=View.VISIBLE
++            hiddenRemoteKeys.add(key)
++            zap(if(key==KeyEvent.KEYCODE_DPAD_UP)-1 else 1,keepControlsHidden=hidden)
++            if(!hidden)controls.reveal()
++            return true
++        }
+         if(controls.visibility!=View.VISIBLE){
+             hiddenRemoteKeys.add(key)
+             if(controls.live && (key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN))
+@@ -1694,6 +2907,10 @@ class ProviderUi(private val screen:UniverseScreen) {
+     fun back():Boolean{
+         if(channelOverlay!=null){closeChannelList();return true}
+         if(moving!=null){clearMoveInput();finishMove(false);return true}
++        val controls=fullscreenControls
++        if(full && controls!=null && controls.pillStyleActive && controls.visibility==View.VISIBLE){
++            controls.conceal();return true
++        }
+         if(full){full=false;if(mode=="live")browse(mode) else {playback.stop();if(mode=="series")renderEpisodes() else detail(false)};return true}
+         return false
+     }
+diff --git a/app/src/main/java/com/alaa/universe/SeriesStyles.kt b/app/src/main/java/com/alaa/universe/SeriesStyles.kt
+new file mode 100644
+index 0000000..dfe1f3e
+--- /dev/null
++++ b/app/src/main/java/com/alaa/universe/SeriesStyles.kt
+@@ -0,0 +1,61 @@
++package com.alaa.universe
++
++import android.content.Context
++
++/**
++ * Series detail / episodes page layout choice.
++ *
++ * The four layouts (cinematic, tiles, siderail, gold) are separate, selectable
++ * page styles living next to the existing themes — they never change a theme.
++ * "default" keeps the current layout exactly as it was before these styles existed.
++ */
++object SeriesPageStyles {
++    const val KEY = "series_page_style"
++    const val DEFAULT = "default"
++
++    val VALUES = listOf(DEFAULT, "cinematic", "tiles", "siderail", "gold")
++
++    fun labels(): List<String> = listOf(
++        "الحالي (الافتراضي)",
++        "سينمائي",
++        "بلاطات",
++        "شريط جانبي",
++        "ذهبي فاخر"
++    )
++
++    fun label(value: String): String {
++        val i = VALUES.indexOf(value)
++        return if (i >= 0) labels()[i] else labels()[0]
++    }
++
++    private fun prefs(context: Context) =
++        context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
++
++    fun current(context: Context): String {
++        val saved = prefs(context).getString(KEY, DEFAULT) ?: DEFAULT
++        return if (saved in VALUES) saved else DEFAULT
++    }
++
++    fun set(context: Context, value: String) {
++        prefs(context).edit().putString(KEY, if (value in VALUES) value else DEFAULT).apply()
++    }
++
++    fun cycle(context: Context): String {
++        val next = VALUES[(VALUES.indexOf(current(context)) + 1) % VALUES.size]
++        set(context, next)
++        return next
++    }
++
++    /** Latin tokens (4K, EP, English titles) isolated so bidi order stays correct. */
++    fun lri(s: String): String = "\u2066" + s + "\u2069"
++
++    /** Arabic-Indic digits (٠١٢٣) for Arabic text: 2026 -> ٢٠٢٦. */
++    fun arDigits(v: Any?): String = when (v) {
++        null -> ""
++        is Number -> arDigits(v.toString())
++        else -> v.toString().map { ('٠' + (it - '0')).takeIf { c -> it.isDigit() } ?: it }.joinToString("")
++    }
++
++    /** "الموسم ١" / "الحلقة ٣" with Arabic-Indic digits. */
++    fun arWord(word: String, n: Int): String = word + " " + arDigits(n)
++}
+diff --git a/app/src/main/java/com/alaa/universe/UniverseScreen.kt b/app/src/main/java/com/alaa/universe/UniverseScreen.kt
+index c9701c0..20e830b 100644
+--- a/app/src/main/java/com/alaa/universe/UniverseScreen.kt
++++ b/app/src/main/java/com/alaa/universe/UniverseScreen.kt
+@@ -255,6 +255,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
+         val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",if(arabic)100 else 1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog() else home()}.apply{tag="theme-adhan-toggle"}
+         val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",if(arabic)100 else 1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog() else home()}}.apply{tag="theme-adhan-voice"}
+         val hiddenRow=button("الفئات المخفية (${provider.hiddenCount()})",if(arabic)100 else 1240,575,570,100,32f){provider.showHiddenCategories()}.apply{tag="theme-hidden-categories"}
++        val vodStyle=button("نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",if(arabic)100 else 1240,690,570,100,32f){VodBrowseStyles.cycle(context);if(page=="themes")themeDialog() else home()}.apply{tag="vod-browse-style-setting"}
++        val seriesStyle=button("نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",if(arabic)100 else 1240,805,570,100,32f){SeriesPageStyles.cycle(context);if(page=="themes")themeDialog() else home()}.apply{tag="series-page-style-setting"}
++        val playerBar=button(PlayerBarStyle.label(context,arabic),if(arabic)100 else 1240,920,570,100,32f){PlayerBarStyle.showPicker(context,arabic){if(page=="themes")themeDialog() else home()}}.apply{tag="player-bar-style-setting"}
+         fun paint(v:TextView,f:Boolean,selected:Boolean){
+             v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
+         }
+@@ -270,7 +273,10 @@ class UniverseScreen(context:Context): FrameLayout(context) {
+         connect(adhanToggle,-1);if(arabic)adhanToggle.nextFocusRightId=rows[active].id else adhanToggle.nextFocusLeftId=rows[active].id
+         connect(adhanVoice,-1);if(arabic)adhanVoice.nextFocusRightId=rows[active].id else adhanVoice.nextFocusLeftId=rows[active].id
+         connect(hiddenRow,-1);if(arabic)hiddenRow.nextFocusRightId=rows[active].id else hiddenRow.nextFocusLeftId=rows[active].id
+-        if(arabic){updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id} else {updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id}
++        connect(vodStyle,-1);if(arabic)vodStyle.nextFocusRightId=rows[active].id else vodStyle.nextFocusLeftId=rows[active].id
++        connect(seriesStyle,-1);if(arabic)seriesStyle.nextFocusRightId=rows[active].id else seriesStyle.nextFocusLeftId=rows[active].id
++        connect(playerBar,-1);if(arabic)playerBar.nextFocusRightId=rows[active].id else playerBar.nextFocusLeftId=rows[active].id
++        if(arabic){updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id;hiddenRow.nextFocusDownId=vodStyle.id;vodStyle.nextFocusUpId=hiddenRow.id;vodStyle.nextFocusDownId=seriesStyle.id;seriesStyle.nextFocusUpId=vodStyle.id;seriesStyle.nextFocusDownId=playerBar.id;playerBar.nextFocusUpId=seriesStyle.id;playerBar.nextFocusDownId=playerBar.id} else {updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id;hiddenRow.nextFocusDownId=vodStyle.id;vodStyle.nextFocusUpId=hiddenRow.id;vodStyle.nextFocusDownId=seriesStyle.id;seriesStyle.nextFocusUpId=vodStyle.id;seriesStyle.nextFocusDownId=playerBar.id;playerBar.nextFocusUpId=seriesStyle.id;playerBar.nextFocusDownId=playerBar.id}
+         if(back!=null){rows.first().nextFocusUpId=back.id;updates.nextFocusUpId=back.id;back.nextFocusDownId=rows[active].id}
+         focus(rows[active])
+ 
+@@ -298,34 +304,40 @@ class UniverseScreen(context:Context): FrameLayout(context) {
+         Atlas.label(stage,"الثيم النشط",1143,825,620,48,29f,Atlas.mint,true)
+         Atlas.label(stage,"واجهة عربية للريموت واللمس",1119,886,733,55,31f,Atlas.muted)
+         val themes=listOf("أزرق ملكي","صلاة الغروب","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق").mapIndexed{i,title->
+-            Atlas.row(stage,title,1020,267+i*72,846,62,30f,i==if(prayerActive)1 else 3){selectAppearance(i)}
++            Atlas.row(stage,title,1020,267+i*65,846,56,28f,i==if(prayerActive)1 else 3){selectAppearance(i)}
+         }
++        val playerBar=Atlas.row(stage,PlayerBarStyle.label(context,true),1020,652,846,56,28f,PlayerBarStyle.pill(context)){
++            PlayerBarStyle.showPicker(context,true){atlasSettings(true)}
++        }.apply{tag="atlas-player-bar-style"}
+         val tools=listOf(
+-            Atlas.row(stage,"إدارة مصدر المشاهدة",54,267,908,60,30f){provider.loginDialog()},
+-            Atlas.row(stage,"تحديث المكتبة",54,332,908,60,30f){provider.refresh()},
+-            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,397,908,60,30f){(context as? HomeActivity)?.updater?.check()},
+-            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",54,462,908,60,30f){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
++            Atlas.row(stage,"إدارة مصدر المشاهدة",54,262,908,56,30f){provider.loginDialog()},
++            Atlas.row(stage,"تحديث المكتبة",54,322,908,56,30f){provider.refresh()},
++            Atlas.row(stage,"التحقّق من تحديث التطبيق",54,382,908,56,30f){(context as? HomeActivity)?.updater?.check()},
++            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",54,442,908,56,30f){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
+         )
+-        Atlas.section(stage,"الأذان",54,535,908,37)
++        Atlas.section(stage,"الأذان",54,505,908,32)
+         val voiceIdx=AdhanPrefs.voiceIndex(context)
+-        val adhanToggle=Atlas.row(stage,if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",54,585,908,60,29f,AdhanPrefs.isEnabled(context)){
++        val adhanToggle=Atlas.row(stage,if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",54,535,908,52,27f,AdhanPrefs.isEnabled(context)){
+             val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on)
+             if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);reset();atlasSettings(focusAdhanIndex=0)
+         }.apply{tag="atlas-adhan-toggle"}
+         val adhanVoices=AdhanVoices.ALL.mapIndexed{i,v->
+             val label=if(i==voiceIdx)v.label+" ✓" else v.label
+-            Atlas.row(stage,label,54,650+i*65,908,60,29f,i==voiceIdx){
++            Atlas.row(stage,label,54,592+i*55,908,49,27f,i==voiceIdx){
+                 AdhanPrefs.setVoiceIndex(context,i);reset();atlasSettings(focusAdhanIndex=1+i)
+             }.apply{tag="atlas-adhan-voice-$i"}
+         }
+-        val hiddenRow=Atlas.row(stage,"الفئات المخفية (${provider.hiddenCount()})",54,978,908,60,29f,false){provider.showHiddenCategories()}.apply{tag="atlas-hidden-categories"}
++        val hiddenRow=Atlas.row(stage,"الفئات المخفية (${provider.hiddenCount()})",54,868,908,49,27f,false){provider.showHiddenCategories()}.apply{tag="atlas-hidden-categories"}
++        val vodStyle=Atlas.row(stage,"نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",54,924,908,49,27f,false){VodBrowseStyles.cycle(context);reset();atlasSettings(true)}.apply{tag="atlas-vod-browse-style"}
++        val seriesStyle=Atlas.row(stage,"نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",54,979,908,49,27f,false){SeriesPageStyles.cycle(context);reset();atlasSettings(true)}.apply{tag="atlas-series-page-style"}
+         Atlas.vertical(themes);Atlas.vertical(tools);Atlas.vertical(adhanVoices)
+         tools.last().nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=tools.last().id
+         themes.forEachIndexed{i,v->v.nextFocusLeftId=tools[i.coerceAtMost(tools.lastIndex)].id}
+         tools.forEachIndexed{i,v->v.nextFocusRightId=themes[i].id}
+         adhanToggle.nextFocusRightId=themes[0].id
+         adhanVoices.forEachIndexed{i,v->v.nextFocusRightId=themes[i.coerceAtMost(themes.lastIndex)].id}
+-        adhanVoices.last().nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoices.last().id;hiddenRow.nextFocusRightId=themes[0].id
++        adhanVoices.last().nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoices.last().id;hiddenRow.nextFocusDownId=vodStyle.id;vodStyle.nextFocusUpId=hiddenRow.id;vodStyle.nextFocusDownId=seriesStyle.id;seriesStyle.nextFocusUpId=vodStyle.id;seriesStyle.nextFocusRightId=themes[0].id
++        themes.last().nextFocusDownId=playerBar.id;playerBar.nextFocusUpId=themes.last().id;playerBar.nextFocusDownId=playerBar.id;playerBar.nextFocusLeftId=tools.last().id
+         tools.first().nextFocusUpId=back.id;themes.first().nextFocusUpId=back.id
+         stage.mirrorAtlasScene()
+         // Mirroring places the columns, but Arabic in this screen still reads right-aligned.
+diff --git a/app/src/main/java/com/alaa/universe/VodBrowseStyles.kt b/app/src/main/java/com/alaa/universe/VodBrowseStyles.kt
+new file mode 100644
+index 0000000..820a2b4
+--- /dev/null
++++ b/app/src/main/java/com/alaa/universe/VodBrowseStyles.kt
+@@ -0,0 +1,119 @@
++package com.alaa.universe
++
++import android.content.Context
++import java.util.regex.Pattern
++
++/**
++ * Movies & Series browse layout choice.
++ *
++ * The four layouts (cinematic, posterwall, tiles, gold) are separate, selectable
++ * page styles living next to the existing themes — they never change a theme.
++ * "default" keeps the current browse layout exactly as it was before these styles existed.
++ * One setting applies to both Movies and Series.
++ */
++object VodBrowseStyles {
++    const val KEY = "vod_browse_style"
++    const val DEFAULT = "default"
++
++    val VALUES = listOf(DEFAULT, "cinematic", "posterwall", "tiles", "gold")
++
++    fun labels(): List<String> = listOf(
++        "الحالي (الافتراضي)",
++        "سينمائي",
++        "جدار بوسترات",
++        "بلاطات",
++        "ذهبي"
++    )
++
++    fun label(value: String): String {
++        val i = VALUES.indexOf(value)
++        return if (i >= 0) labels()[i] else labels()[0]
++    }
++
++    private fun prefs(context: Context) =
++        context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
++
++    fun current(context: Context): String {
++        val saved = prefs(context).getString(KEY, DEFAULT) ?: DEFAULT
++        return if (saved in VALUES) saved else DEFAULT
++    }
++
++    fun set(context: Context, value: String) {
++        prefs(context).edit().putString(KEY, if (value in VALUES) value else DEFAULT).apply()
++    }
++
++    fun cycle(context: Context): String {
++        val next = VALUES[(VALUES.indexOf(current(context)) + 1) % VALUES.size]
++        set(context, next)
++        return next
++    }
++
++    /** Latin tokens (8K, 4K, English titles) isolated so bidi order stays correct. */
++    fun lri(s: String): String = "\u2066" + s + "\u2069"
++
++    /** Arabic-Indic digits (٠١٢٣) for Arabic text: 2026 -> ٢٠٢٦. */
++    fun arDigits(v: Any?): String = when (v) {
++        null -> ""
++        is Number -> arDigits(v.toString())
++        else -> v.toString().map { c ->
++            if (c.isDigit()) ('٠' + (c - '0')) else c
++        }.joinToString("")
++    }
++
++    /** Counts like "٨٤٢ فيلم" with Arabic-Indic digits. */
++    fun arCount(n: Int, noun: String): String = arDigits(n) + " " + noun
++
++    private val QUALITY_PREFIX = Pattern.compile(
++        "(?i)^(8K|4K|2160p|1080p|720p|HD|UHD|FHD)\\s*[-–—]\\s*"
++    )
++    private val QUALITY_TAG = Pattern.compile("(?i)\\b(8K|4K|2160p|1080p|720p|HD|UHD)\\b")
++
++    /** "8K - Thanksgiving (2023)" -> ("Thanksgiving (2023)", "8K"). */
++    fun stripQuality(title: String): Pair<String, String?> {
++        val m = QUALITY_PREFIX.matcher(title.trim())
++        if (m.find()) {
++            val badge = normalizeBadge(m.group(1) ?: "")
++            val rest = title.substring(m.end()).trim().ifBlank { title.trim() }
++            return rest to badge
++        }
++        // Even without a dash, a leading tag like "8K Thanksgiving" is stripped.
++        val head = title.trim().split(Regex("\\s+"), limit = 2)
++        val token = head.getOrNull(0) ?: ""
++        val normalized = normalizeBadge(token)
++        if (normalized != null && head.size == 2) {
++            return head[1].trim() to normalized
++        }
++        return title.trim() to null
++    }
++
++    fun normalizeBadge(raw: String): String? {
++        val t = raw.trim().uppercase()
++        return when {
++            t.startsWith("8K") -> "8K"
++            t.startsWith("4K") || t == "2160P" || t == "UHD" -> "4K"
++            t.startsWith("1080") || t.startsWith("720") || t == "HD" || t == "FHD" -> "HD"
++            else -> null
++        }
++    }
++
++    /** Badge for a browse card: quality for movies, episode count fallback for series. */
++    fun badgeFor(entry: MediaEntry, episodeCount: Int = 0): String? {
++        val (title, prefixBadge) = stripQuality(entry.name)
++        if (prefixBadge != null) return prefixBadge
++        // Look for a tag inside the title.
++        val m = QUALITY_TAG.matcher(entry.name)
++        if (m.find()) normalizeBadge(m.group(1) ?: "")?.let { return it }
++        if (entry.kind == "series" && episodeCount > 0) {
++            return arDigits(episodeCount) + " حلقات"
++        }
++        if (entry.kind == "series" && entry.episodeNumber != null) {
++            return arDigits(entry.episodeNumber!!) + " حلقات"
++        }
++        return null
++    }
++
++    /** Display title with quality prefix stripped (no leaked "8K - "). */
++    fun displayTitle(entry: MediaEntry): String = stripQuality(entry.name).first
++
++    fun isStyled(value: String): Boolean = value != DEFAULT && value in VALUES
++}
+diff --git a/app/src/test/java/com/alaa/universe/FullCatalogueTest.kt b/app/src/test/java/com/alaa/universe/FullCatalogueTest.kt
+new file mode 100644
+index 0000000..22201ea
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/FullCatalogueTest.kt
+@@ -0,0 +1,98 @@
++package com.alaa.universe
++
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++
++/**
++ * Full-catalogue bulk load: three unfiltered stream calls place every row by its declared
++ * category_ids, so All is the whole library and each category counts its own channels.
++ * The bounded fast path (fullCatalogue=false) is covered by the existing panel tests.
++ */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28])
++class FullCatalogueTest {
++    private fun fixtureVault(): CredentialVault {
++        val context = org.robolectric.RuntimeEnvironment.getApplication()
++        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
++        return CredentialVault(context) { key }
++    }
++
++    private val liveBulk = """[
++        {"stream_id":"101","name":"Chan A","category_id":"1","category_ids":["1","2"],"stream_icon":"","container_extension":"ts"},
++        {"stream_id":"102","name":"Chan B","category_id":"1","category_ids":["1"],"stream_icon":"","container_extension":"ts"},
++        {"stream_id":"103","name":"Unknown","category_id":"","stream_icon":"","container_extension":"ts"},
++        {"stream_id":"104","name":"Chan C","category_id":"2","category_ids":["2"],"stream_icon":"","container_extension":"ts"}
++    ]"""
++    private val vodBulk = """[
++        {"stream_id":"201","name":"Film","category_id":"10","category_ids":["10"],"container_extension":"mp4"}
++    ]"""
++    private val seriesBulk = """[
++        {"series_id":"301","name":"Show","category_id":"20","cover":"","container_extension":"mp4"}
++    ]"""
++
++    @Test fun bulkLoadsWholeLibraryInThreeCallsWithPluralMemberships() {
++        val vault = fixtureVault().also { it.clear() }
++        val requests = mutableListOf<String>()
++        val repo = ProviderRepository(vault) { url ->
++            requests += url
++            when {
++                url.contains("action=get_live_categories") -> """[{"category_id":"1","category_name":"News"},{"category_id":"2","category_name":"Sports"}]"""
++                url.contains("action=get_vod_categories") -> """[{"category_id":"10","category_name":"Movies"}]"""
++                url.contains("action=get_series_categories") -> """[{"category_id":"20","category_name":"Series"}]"""
++                url.contains("action=get_live_streams") && !url.contains("category_id=") -> liveBulk
++                url.contains("action=get_vod_streams") && !url.contains("category_id=") -> vodBulk
++                url.contains("action=get_series") && !url.contains("category_id=") -> seriesBulk
++                url.contains("action=") -> error("Per-category fetch must not run in bulk mode: $url")
++                else -> """{"user_info":{"auth":1,"status":"Active"}}"""
++            }
++        }
++        val login = ProviderLogin("Bulk", "https://example.test", "u", "p")
++        val snapshot = repo.prepareConnect(login, loadAllCategories = false, fullCatalogue = true)()
++
++        // auth + 3 category metadata + 3 bulk stream calls, nothing per-category.
++        assertEquals(7, requests.size)
++        assertFalse(requests.any { it.contains("category_id=") })
++        assertEquals(4, snapshot.categories.size)
++
++        val live = snapshot.entries.filter { it.kind == "live" }
++        assertEquals(3, live.size) // 101, 102, 104; blank-membership 103 excluded
++        assertEquals(setOf("1", "2"), live.first { it.id == "101" }.categoryIds)
++        assertEquals(setOf("1"), live.first { it.id == "102" }.categoryIds)
++        assertEquals(setOf("2"), live.first { it.id == "104" }.categoryIds)
++        assertEquals(1, snapshot.entries.count { it.kind == "movie" })
++        assertEquals(1, snapshot.entries.count { it.kind == "series" })
++
++        // Totals are consistent: every loaded entry belongs to a listed category.
++        val listed = snapshot.categories.map { it.kind to it.id }.toSet()
++        assertTrue(snapshot.entries.all { e -> e.categoryIds.all { (e.kind to it) in listed || e.kind == "movie" && ("movie" to it) in listed } })
++
++        assertEquals(snapshot, ProviderRepository(vault).cached())
++        repo.clear()
++    }
++
++    @Test fun bulkEmptyLiveFallsBackToFirstCategoryLoad() {
++        val vault = fixtureVault().also { it.clear() }
++        val requests = mutableListOf<String>()
++        val repo = ProviderRepository(vault) { url ->
++            requests += url
++            when {
++                url.contains("categories") -> """[{"category_id":"1","category_name":"News"}]"""
++                url.contains("action=get_live_streams") && url.contains("category_id=1") ->
++                    """[{"stream_id":"101","name":"Chan A","category_id":"1","stream_icon":"","container_extension":"ts"}]"""
++                url.contains("action=get_live_streams") -> "[]"
++                url.contains("action=get_vod_streams") -> vodBulk
++                url.contains("action=get_series") -> seriesBulk
++                url.contains("action=") -> "[]"
++                else -> """{"user_info":{"auth":1,"status":"Active"}}"""
++            }
++        }
++        val login = ProviderLogin("Bulk", "https://example.test", "u", "p")
++        val snapshot = repo.prepareConnect(login, loadAllCategories = false, fullCatalogue = true)()
++        assertTrue(requests.any { it.contains("category_id=1") })
++        assertTrue(snapshot.entries.any { it.kind == "live" && it.id == "101" })
++        repo.clear()
++    }
++}
+diff --git a/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt b/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt
+index 5bca9e8..42c3ba5 100644
+--- a/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt
++++ b/app/src/test/java/com/alaa/universe/HideCategoriesManualTest.kt
+@@ -144,7 +144,6 @@ class HideCategoriesManualTest {
+         // Dialog: click hidden row opens الفئات المخفية dialog listing hidden
+         settingsRow!!.performClick()
+         shadowOf(Looper.getMainLooper()).idle()
+-        val dialogs = org.robolectric.Shadows.shadowOf(Robolectric.getBackgroundThreadScheduler()).queue
+         // Latest alert dialog via shadows
+         val latest = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+         println("dialog shown=${latest!=null}")
+diff --git a/app/src/test/java/com/alaa/universe/MoviePlaybackTest.kt b/app/src/test/java/com/alaa/universe/MoviePlaybackTest.kt
+index 016aa0c..928c368 100644
+--- a/app/src/test/java/com/alaa/universe/MoviePlaybackTest.kt
++++ b/app/src/test/java/com/alaa/universe/MoviePlaybackTest.kt
+@@ -75,7 +75,7 @@ class MoviePlaybackTest {
+         assertEquals("mp4", r.retryExtensionFor(m2))
+         // MediaItem with mime builds (Robolectric)
+         val item = androidx.media3.common.MediaItem.Builder().setUri(r.streamUrl(m)).setMimeType(r.mimeTypeFor(m)).build()
+-        assertEquals("video/x-matroska", item.mediaType)
++        assertEquals("video/x-matroska", item.localConfiguration?.mimeType)
+         assertEquals(r.streamUrl(m), item.localConfiguration?.uri?.toString())
+     }
+     @Test fun liveAndEpisodeMimeUnchanged() {
+diff --git a/app/src/test/java/com/alaa/universe/PlayerBarPillTest.kt b/app/src/test/java/com/alaa/universe/PlayerBarPillTest.kt
+new file mode 100644
+index 0000000..54d7af5
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/PlayerBarPillTest.kt
+@@ -0,0 +1,241 @@
++package com.alaa.universe
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.graphics.Canvas
++import android.os.Looper
++import android.view.KeyEvent
++import android.view.View
++import android.view.ViewGroup
++import android.widget.TextView
++import androidx.media3.exoplayer.ExoPlayer
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.Shadows.shadowOf
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++import java.io.File
++import java.time.Duration
++
++/** Floating pill player bar: persistence, focus order, hide behaviour, RTL text, screenshots. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk=[28],qualifiers="w1920dp-h1080dp-land-television-mdpi")
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class PlayerBarPillTest {
++ private fun all(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{all(v.getChildAt(it))} else emptyList()
++ private fun layout(v:View){v.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));v.layout(0,0,1920,1080)}
++ private fun field(p:Any,n:String,v:Any){p.javaClass.getDeclaredField(n).apply{isAccessible=true}.set(p,v)}
++ private fun press(a:HomeActivity,key:Int){
++  a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,key))
++  a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP,key))
++ }
++
++ private class Setup(val a:HomeActivity,val exo:ExoPlayer)
++
++ private fun setup(theme:String,pill:Boolean):Setup {
++  val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
++  val a=controller.get();a.screen.theme=theme;val p=a.screen.provider;p.testMode=true
++  controller.start().resume().visible()
++  PlayerBarStyle.set(a,if(pill)PlayerBarStyle.PILL else PlayerBarStyle.CURRENT)
++  val exo=ExoPlayer.Builder(a).build();field(p.playback,"player",exo)
++  val item=MediaEntry("fixture-live","RX: RELAX NATURE","news","live")
++  field(p.playback,"entry",item)
++  field(p,"selected",item)
++  field(p,"episodeList",listOf(item))
++  ProviderUi::class.java.getDeclaredMethod("fullscreen").apply{isAccessible=true}.invoke(p)
++  layout(a.screen);shadowOf(Looper.getMainLooper()).idle()
++  return Setup(a,exo)
++ }
++ private fun overlay(a:HomeActivity)=all(a.screen).filterIsInstance<FullscreenControls>().single()
++ private fun pillButton(a:HomeActivity,tag:String)=all(a.screen).filterIsInstance<FullscreenControls.Control>().first{it.tag==tag}
++
++ private fun shoot(a:HomeActivity,name:String){
++  val out=File("pill-shots");out.mkdirs()
++  val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);a.screen.draw(Canvas(b))
++  File(out,name).outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}
++ }
++
++ @Test fun pillSettingPersistsAndDefaultIsCurrent(){
++  val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
++  val a=controller.get()
++  assertEquals(PlayerBarStyle.CURRENT,PlayerBarStyle.current(a))
++  assertFalse(PlayerBarStyle.pill(a))
++  PlayerBarStyle.set(a,PlayerBarStyle.PILL)
++  assertTrue(PlayerBarStyle.pill(a))
++  val reread=a.getSharedPreferences("appearance",0).getString(PlayerBarStyle.KEY,null)
++  assertEquals(PlayerBarStyle.PILL,reread)
++  PlayerBarStyle.set(a,PlayerBarStyle.CURRENT)
++  assertFalse(PlayerBarStyle.pill(a))
++  val labels=PlayerBarStyle.label(a,true)
++  assertTrue(labels.contains("الحالي"))
++  controller.pause().stop().destroy()
++ }
++
++ @Test fun arabicClockUsesIndicDigits(){
++  val text=PlayerBarStyle.arabicClock()
++  assertTrue(text.all{it in '٠'..'٩' || it==':' || it==' ' || it=='ص' || it=='م'})
++  assertTrue(text.endsWith(" ص") || text.endsWith(" م"))
++  assertEquals("١٢:٣٤",PlayerBarStyle.arabicDigits("12:34"))
++ }
++
++ @Test fun currentBarStaysUnchangedWhenSettingIsCurrent(){
++  val s=setup("royal",false)
++  val o=overlay(s.a)
++  assertFalse(o.pillStyleActive)
++  assertEquals(12,all(o).filterIsInstance<FullscreenControls.Control>().size)
++  assertNull(o.findViewWithTag<View>("pill-player-channels"))
++  assertNull(o.findViewWithTag<View>("pill-player-tooltip"))
++  o.initialFocus()
++  assertTrue(all(o).filterIsInstance<FullscreenControls.Control>().first{it.contentDescription=="Play or pause"}.hasFocus())
++  shoot(s.a,"current-live.png")
++  s.exo.release()
++ }
++
++ @Test fun pillShowsInAllSixThemes(){
++  for(theme in listOf("","royal","harak","graphite","aurora")){
++   val s=setup(theme,true)
++   val o=overlay(s.a)
++   assertTrue("theme=$theme",o.pillStyleActive)
++   assertEquals("RX: RELAX NATURE",(o.findViewWithTag<TextView>("pill-player-name")?.text?.toString()))
++   val meta=o.findViewWithTag<TextView>("pill-player-meta")?.text?.toString()?:""
++   assertTrue("theme=$theme",meta.contains("على الهواء الآن"))
++   assertNotNull("theme=$theme",o.findViewWithTag<View>("pill-player-live"))
++   s.exo.release()
++  }
++  val atlas=setup(Atlas.ID,true)
++  assertTrue(overlay(atlas.a).pillStyleActive)
++  atlas.exo.release()
++ }
++
++ @Test fun pillFocusOrderOkBackAndAutoHide(){
++  val s=setup("royal",true)
++  val o=overlay(s.a)
++  o.initialFocus()
++  // Initial focus is the Channels button.
++  assertEquals("pill-player-channels",o.findFocus()?.tag)
++  // Tooltip shows its Arabic label while focused.
++  val tip=o.findViewWithTag<View>("pill-player-tooltip")
++  assertEquals("القنوات",tip?.let{it as TextView}?.text?.toString())
++  assertEquals(View.VISIBLE,tip?.visibility)
++  // Physical Right moves toward the logo side (stays), Left moves to favourites.
++  press(s.a,KeyEvent.KEYCODE_DPAD_LEFT)
++  assertEquals("pill-player-favorite",o.findFocus()?.tag)
++  // Focus rests on the pill buttons only; Back hides the bar.
++  press(s.a,KeyEvent.KEYCODE_BACK)
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
++  assertEquals(View.INVISIBLE,o.visibility)
++  // Any D-pad key wakes the bar again and refocuses channels.
++  press(s.a,KeyEvent.KEYCODE_DPAD_RIGHT)
++  assertEquals(View.VISIBLE,o.visibility)
++  assertEquals("pill-player-channels",o.findFocus()?.tag)
++  // Auto-hide fires without input.
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
++  assertEquals(View.INVISIBLE,o.visibility)
++  s.exo.release()
++ }
++
++ @Test fun pillOneSecondWakeAndChannelKeysThroughActivity(){
++  val s=setup("royal",true)
++  val a=s.a;val p=a.screen.provider;val o=overlay(a)
++  val repo=ProviderRepository(CredentialVault(a,{javax.crypto.spec.SecretKeySpec(ByteArray(16){5},"AES")},"pill-remote-fixture")){url->
++   when {
++    url.contains("categories")->"""[{"category_id":"7","category_name":"News"}]"""
++    url.contains("action=")->if(url.contains("get_live_streams"))
++     """[{"stream_id":1,"category_id":"7","name":"One"},{"stream_id":2,"category_id":"7","name":"Two"},{"stream_id":3,"category_id":"7","name":"Three"}]""" else "[]"
++    else->"""{"user_info":{"auth":1,"status":"Active"}}"""
++   }
++  }
++  val snap=repo.connect(ProviderLogin("Fixture","https://provider.invalid","u","p"))
++  field(p,"manualRepository",repo);field(p,"snapshot",snap)
++  field(p.playback,"entry",snap.entries[1]);field(p,"selected",snap.entries[1])
++  o.showChannel(snap.entries[1],"News",false);o.initialFocus()
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(999))
++  assertEquals(View.VISIBLE,o.visibility)
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
++  assertEquals("hidden after one second",View.INVISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_UP)
++  assertEquals("1",p.playback.entry?.id);assertEquals(View.INVISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_DOWN)
++  assertEquals("2",p.playback.entry?.id);assertEquals(View.INVISIBLE,o.visibility)
++  for(key in listOf(KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT)){
++   press(a,key);assertEquals(View.VISIBLE,o.visibility)
++   assertEquals("2",p.playback.entry?.id)
++   shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
++   assertEquals(View.INVISIBLE,o.visibility)
++  }
++  press(a,KeyEvent.KEYCODE_DPAD_RIGHT)
++  press(a,KeyEvent.KEYCODE_DPAD_DOWN)
++  assertEquals("3",p.playback.entry?.id);assertEquals(View.VISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_UP)
++  assertEquals("2",p.playback.entry?.id);assertEquals(View.VISIBLE,o.visibility)
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
++  assertEquals(View.INVISIBLE,o.visibility)
++  s.exo.release()
++ }
++
++ @Test fun pillFavouriteReflectsStateAndZapRetitles(){
++  val s=setup("royal",true)
++  val o=overlay(s.a)
++  val fav=pillButton(s.a,"pill-player-favorite")
++  assertFalse(fav.selectedIcon)
++  o.initialFocus()
++  fav.requestFocus()
++  assertTrue(fav.performClick())
++  assertTrue(fav.selectedIcon)
++  // Channel switch retitles the pill in place; playback keeps running.
++  s.exo.playWhenReady=true
++  o.showChannel(MediaEntry("fixture-live-2","Al Jazeera HD","news","live"),"News",false)
++  assertEquals("Al Jazeera HD",(o.findViewWithTag<TextView>("pill-player-name")?.text?.toString()))
++  assertTrue(s.exo.playWhenReady)
++  s.exo.release()
++ }
++
++ @Test fun pillLongNameEllipsizesAndMixedBidiKeepsOrder(){
++  val controller=Robolectric.buildActivity(HomeActivity::class.java).create()
++  val a=controller.get();a.screen.theme="royal";val p=a.screen.provider;p.testMode=true
++  controller.start().resume().visible()
++  PlayerBarStyle.set(a,PlayerBarStyle.PILL)
++  val exo=ExoPlayer.Builder(a).build();field(p.playback,"player",exo)
++  val longName="Very Long Channel Name That Should Never Fit Inside The Pill At All And Must Ellipsize"
++  val item=MediaEntry("fixture-live-3",longName,"news","live")
++  field(p.playback,"entry",item);field(p,"selected",item);field(p,"episodeList",listOf(item))
++  ProviderUi::class.java.getDeclaredMethod("fullscreen").apply{isAccessible=true}.invoke(p)
++  layout(a.screen);shadowOf(Looper.getMainLooper()).idle()
++  val o=overlay(a)
++  val name=o.findViewWithTag<TextView>("pill-player-name")
++  assertNotNull(name)
++  assertEquals(android.text.TextUtils.TruncateAt.END,name?.ellipsize)
++  assertEquals(1,name?.maxLines)
++  assertTrue((name?.width?:0)>0)
++  exo.release();controller.pause().stop().destroy()
++ }
++
++ @Test fun pillScreenshotsAt1920x1080ForEveryButton(){
++  val s=setup("royal",true)
++  val o=overlay(s.a)
++  layout(s.a.screen);shadowOf(Looper.getMainLooper()).idle()
++  fun shot(button:String, file:String){
++   o.show()
++   pillButton(s.a,button).requestFocus()
++   shadowOf(Looper.getMainLooper()).idle()
++   layout(s.a.screen)
++   shadowOf(Looper.getMainLooper()).idle()
++   shoot(s.a,file)
++  }
++  shot("pill-player-channels","pill-channels.png")
++  shot("pill-player-favorite","pill-favorite.png")
++  shot("pill-player-quality","pill-quality.png")
++  shot("pill-player-subs","pill-subtitles.png")
++  shot("pill-player-gear","pill-settings.png")
++  val out=File("pill-shots")
++  for(f in out.listFiles()!!) {
++   assertTrue(f.name,f.length()>20_000)
++   val b=BitmapFactory.decodeFile(f.absolutePath)
++   assertEquals(1920,b.width);assertEquals(1080,b.height)
++  }
++  s.exo.release()
++ }
++}
+diff --git a/app/src/test/java/com/alaa/universe/SeriesPageStylesTest.kt b/app/src/test/java/com/alaa/universe/SeriesPageStylesTest.kt
+new file mode 100644
+index 0000000..3d271a6
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/SeriesPageStylesTest.kt
+@@ -0,0 +1,168 @@
++package com.alaa.universe
++
++import android.view.View
++import android.view.ViewGroup
++import android.widget.TextView
++import java.io.File
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++import org.robolectric.annotation.LooperMode
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], qualifiers = "w1920dp-h1080dp-land-television-mdpi")
++@LooperMode(LooperMode.Mode.PAUSED)
++class SeriesPageStylesTest {
++
++    private fun seriesEntry() = MediaEntry(
++        id = "s1", name = "الفرنساوي", categoryId = "1", kind = "series",
++        plot = "تدور أحداث المسلسل حول عصابة تبحث عن حقيبة بداخلها أدلة تدين بأحد أقوى رجال المدينة.",
++        releaseYear = 2026
++    )
++
++    private fun episode(i: Int) = MediaEntry(
++        id = "e$i", name = "4K-AR-DO - الفرنساوي - S01E${"%02d".format(i)} - Episode $i",
++        categoryId = "1", kind = "episode", season = 1, durationSeconds = 2700L, episodeNumber = i
++    )
++
++    private fun snapshot() = ProviderSnapshot(
++        "Fixture", null,
++        listOf(seriesEntry()) + (1..12).map { episode(it) },
++        listOf(MediaCategory("1", "series category 1", "series"))
++    )
++
++    private fun setPrivate(obj: Any, field: String, value: Any?) {
++        obj.javaClass.getDeclaredField(field).apply { isAccessible = true }.set(obj, value)
++    }
++
++    private fun callPrivate(obj: Any, method: String): Any? {
++        val m = obj.javaClass.getDeclaredMethod(method)
++        m.isAccessible = true
++        return m.invoke(obj)
++    }
++
++    private fun scenario(style: String?, theme: String = "atlas", progress: Boolean,
++                         test: (android.content.Context, UniverseScreen, ProviderUi) -> Unit) {
++        val c = Robolectric.buildActivity(HomeActivity::class.java).create()
++        val s = c.get().screen
++        s.theme = theme
++        val p = s.provider
++        p.testMode = true
++        val snap = snapshot()
++        setPrivate(p, "snapshot", snap)
++        val ctx = s.context
++        ctx.getSharedPreferences("appearance", 0).edit().clear().commit()
++        ctx.getSharedPreferences("media-state", 0).edit().clear().commit()
++        ctx.getSharedPreferences("playback-progress-v1", 0).edit().clear().commit()
++        if (style != null) SeriesPageStyles.set(ctx, style)
++        setPrivate(p, "selected", seriesEntry())
++        setPrivate(p, "episodeList", (1..12).map { episode(it) })
++        if (progress) {
++            val store = runCatching { callPrivate(p, "progressStore") }.getOrNull() as PlaybackProgressStore
++            store.save(episode(3), 75000L, 2700000L)
++        }
++        try {
++            test(ctx, s, p)
++        } finally {
++            c.destroy()
++        }
++    }
++
++    private fun allTexts(s: UniverseScreen): List<TextView> {
++        val out = mutableListOf<TextView>()
++        fun walk(v: View) {
++            if (v is TextView) out += v
++            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
++        }
++        walk(s)
++        return out
++    }
++
++    // ---- preference -------------------------------------------------------
++    @Test fun defaultIsCurrentLayoutAndPersists() {
++        scenario(null, progress = false) { ctx, _, _ ->
++            assertEquals("default", SeriesPageStyles.current(ctx))
++            SeriesPageStyles.set(ctx, "gold")
++            assertEquals("gold", SeriesPageStyles.current(ctx))
++            SeriesPageStyles.set(ctx, "bogus")
++            assertEquals("default", SeriesPageStyles.current(ctx))
++        }
++    }
++
++    @Test fun cycleWalksAllStyles() {
++        scenario(null, progress = false) { ctx, _, _ ->
++            val seen = (1..5).map { SeriesPageStyles.cycle(ctx) }
++            assertEquals(listOf("cinematic", "tiles", "siderail", "gold", "default"), seen)
++        }
++    }
++
++    // ---- rendering per style ----------------------------------------------
++    @Test fun eachStyleRendersEpisodesAndChips() {
++        for (style in listOf("cinematic", "tiles", "siderail", "gold")) {
++            scenario(style, progress = false) { _, s, p ->
++                callPrivate(p, "renderEpisodes")
++                val eps = (0..9).mapNotNull { s.findViewWithTag<View>("series-ep-$it") }
++                assertTrue("$style episodes", eps.size >= 8)
++                assertTrue("$style season chip", s.findViewWithTag<View>("series-season-0") != null)
++                assertNotNull("$style autoplay", s.findViewWithTag<View>("series-autoplay"))
++                val title = allTexts(s).firstOrNull { it.text.toString().contains("الفرنساوي") }
++                assertNotNull("$style title", title)
++                assertTrue("$style arabic text", allTexts(s).any { it.text.toString().contains("الموسم") || it.text.toString().contains("الحلقة") })
++            }
++        }
++    }
++
++    @Test fun resumeShownOnlyWhenProgressExists() {
++        scenario("cinematic", progress = true) { _, s, p ->
++            callPrivate(p, "renderEpisodes")
++            val resume = s.findViewWithTag<View>("series-resume")
++            assertNotNull("resume visible", resume)
++            assertEquals("series-resume", s.findFocus()?.tag)
++        }
++        scenario("cinematic", progress = false) { _, s, p ->
++            callPrivate(p, "renderEpisodes")
++            assertNull("resume hidden", s.findViewWithTag<View>("series-resume"))
++            assertEquals("series-ep-0", s.findFocus()?.tag)
++        }
++    }
++
++    @Test fun goldResumeHiddenWhenNoProgress() {
++        scenario("gold", progress = false) { _, s, p ->
++            callPrivate(p, "renderEpisodes")
++            assertNull(s.findViewWithTag<View>("series-resume"))
++            assertNull(allTexts(s).firstOrNull { it.text.toString().contains("تابع من حيث وقفت") })
++        }
++    }
++
++    @Test fun titlesEllipsizeAndDigitsAreArabicIndic() {
++        for (style in listOf("cinematic", "tiles", "siderail", "gold")) {
++            scenario(style, progress = false) { _, s, p ->
++                callPrivate(p, "renderEpisodes")
++                val detail = allTexts(s).filter { it.maxLines in 1..3 && it.text.toString().isNotBlank() }
++                assertTrue("$style ellipsize", detail.all {
++                    it.ellipsize == android.text.TextUtils.TruncateAt.END
++                })
++                assertTrue("$style arabic-indic digits", allTexts(s).any { text ->
++                    text.text.any { it in '٠'..'٩' }
++                })
++            }
++        }
++    }
++
++    @Test fun settingsExposeStyleRowInEveryThemeFamily() {
++        scenario(null, theme = "royal", progress = false) { _, s, _ ->
++            s.openThemes()
++            val row = allTexts(s).firstOrNull { it.text.toString().contains("نمط صفحة المسلسلات") }
++            assertNotNull("royal settings row", row)
++            assertTrue(row!!.text.toString().contains("الحالي"))
++        }
++        scenario(null, theme = "atlas", progress = false) { _, s, _ ->
++            s.openThemes()
++            assertNotNull("atlas settings row", s.findViewWithTag<View>("atlas-series-page-style"))
++        }
++    }
++}
+diff --git a/app/src/test/java/com/alaa/universe/SeriesStyleScreenshotsTest.kt b/app/src/test/java/com/alaa/universe/SeriesStyleScreenshotsTest.kt
+new file mode 100644
+index 0000000..97fb820
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/SeriesStyleScreenshotsTest.kt
+@@ -0,0 +1,84 @@
++package com.alaa.universe
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.view.View
++import java.io.File
++import java.io.FileOutputStream
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++import org.robolectric.annotation.LooperMode
++
++/** Renders each series page style at 1920x1080 to PNG files for the deliverable. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], qualifiers = "w1920dp-h1080dp-land-television-mdpi")
++@LooperMode(LooperMode.Mode.PAUSED)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class SeriesStyleScreenshotsTest {
++
++    private fun seriesEntry() = MediaEntry(
++        id = "s1", name = "الفرنساوي", categoryId = "1", kind = "series",
++        plot = "تدور أحداث المسلسل حول عصابة تبحث عن حقيبة بداخلها أدلة تدين بأحد أقوى رجال المدينة.",
++        releaseYear = 2026
++    )
++
++    private fun episode(i: Int) = MediaEntry(
++        id = "e$i", name = "4K-AR-DO - الفرنساوي - S01E${"%02d".format(i)} - Episode $i",
++        categoryId = "1", kind = "episode", season = 1, durationSeconds = 2700L, episodeNumber = i
++    )
++
++    private fun render(style: String, withProgress: Boolean) {
++        val c = Robolectric.buildActivity(HomeActivity::class.java).create()
++        try {
++            val s = c.get().screen
++            s.theme = "atlas"
++            val p = s.provider
++            p.testMode = true
++            setPrivate(p, "snapshot", ProviderSnapshot(
++                "Fixture", null,
++                listOf(seriesEntry()) + (1..12).map { episode(it) },
++                listOf(MediaCategory("1", "series category 1", "series"))
++            ))
++            SeriesPageStyles.set(s.context, style)
++            setPrivate(p, "selected", seriesEntry())
++            setPrivate(p, "episodeList", (1..12).map { episode(it) })
++            if (withProgress) {
++                val store = callPrivate(p, "progressStore") as PlaybackProgressStore
++                store.save(episode(3), 75000L, 2700000L)
++            }
++            callPrivate(p, "renderEpisodes")
++            val width = 1920
++            val height = 1080
++            s.measure(
++                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
++                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
++            )
++            s.layout(0, 0, width, height)
++            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
++            s.draw(Canvas(bitmap))
++            val dir = File(System.getProperty("user.dir"), "screenshots").apply { mkdirs() }
++            val name = "series-$style${if (withProgress) "-resume" else ""}.png"
++            FileOutputStream(File(dir, name)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
++        } finally {
++            c.destroy()
++        }
++    }
++
++    private fun setPrivate(obj: Any, field: String, value: Any?) {
++        obj.javaClass.getDeclaredField(field).apply { isAccessible = true }.set(obj, value)
++    }
++
++    private fun callPrivate(obj: Any, method: String): Any? {
++        val m = obj.javaClass.getDeclaredMethod(method)
++        m.isAccessible = true
++        return m.invoke(obj)
++    }
++
++    @Test fun screenshots() {
++        SeriesPageStyles.VALUES.filter { it != "default" }.forEach { render(it, withProgress = true) }
++    }
++}
+diff --git a/app/src/test/java/com/alaa/universe/VodBrowseScreenshotsTest.kt b/app/src/test/java/com/alaa/universe/VodBrowseScreenshotsTest.kt
+new file mode 100644
+index 0000000..d083cb5
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/VodBrowseScreenshotsTest.kt
+@@ -0,0 +1,62 @@
++package com.alaa.universe
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.view.View
++import java.io.File
++import java.io.FileOutputStream
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++import org.robolectric.annotation.LooperMode
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], qualifiers = "w1920dp-h1080dp-land-television-mdpi")
++@LooperMode(LooperMode.Mode.PAUSED)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class VodBrowseScreenshotsTest {
++
++    private fun movie(i: Int) = MediaEntry("m$i", "8K - Thanksgiving ($i)", "1", "movie", releaseYear = 2026)
++    private fun series(i: Int) = MediaEntry("s$i", "4K-AR - الفرنساوي ($i)", "1", "series", releaseYear = 2026, episodeNumber = i)
++
++    private fun setPrivate(obj: Any, field: String, value: Any?) {
++        obj.javaClass.getDeclaredField(field).apply { isAccessible = true }.set(obj, value)
++    }
++
++    private fun render(style: String, kind: String) {
++        val c = Robolectric.buildActivity(HomeActivity::class.java).create()
++        try {
++            val s = c.get().screen
++            s.theme = "atlas"
++            val p = s.provider
++            p.testMode = true
++            setPrivate(p, "snapshot", ProviderSnapshot(
++                "Fixture", null,
++                (1..12).map { movie(it) } + (1..12).map { series(it) },
++                listOf(MediaCategory("1", "8K MOVIES", "movie"), MediaCategory("1", "مسلسلات عربية فاي", "series"))
++            ))
++            VodBrowseStyles.set(s.context, style)
++            setPrivate(p, "mode", kind); setPrivate(p, "category", ""); setPrivate(p, "offset", 0); setPrivate(p, "catOffset", 0)
++            val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
++            m.isAccessible = true; m.invoke(p, kind, false)
++            val w = 1920; val h = 1080
++            s.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
++            s.layout(0, 0, w, h)
++            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++            s.draw(Canvas(bitmap))
++            val dir = File(System.getProperty("user.dir"), "screenshots").apply { mkdirs() }
++            val name = "vod-${style}-${kind}.png"
++            FileOutputStream(File(dir, name)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
++        } finally { c.destroy() }
++    }
++
++    @Test fun screenshots() {
++        for (style in listOf("cinematic", "posterwall", "tiles", "gold")) {
++            render(style, "movie")
++            render(style, "series")
++        }
++    }
++}
+diff --git a/app/src/test/java/com/alaa/universe/VodBrowseStylesTest.kt b/app/src/test/java/com/alaa/universe/VodBrowseStylesTest.kt
+new file mode 100644
+index 0000000..06de1e0
+--- /dev/null
++++ b/app/src/test/java/com/alaa/universe/VodBrowseStylesTest.kt
+@@ -0,0 +1,154 @@
++package com.alaa.universe
++
++import android.view.View
++import android.view.ViewGroup
++import android.widget.TextView
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.LooperMode
++
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], qualifiers = "w1920dp-h1080dp-land-television-mdpi")
++@LooperMode(LooperMode.Mode.PAUSED)
++class VodBrowseStylesTest {
++
++    private fun movie(i: Int) = MediaEntry(
++        id = "m$i", name = "8K - Thanksgiving ($i)", categoryId = "1", kind = "movie",
++        releaseYear = 2026, icon = ""
++    )
++
++    private fun series(i: Int) = MediaEntry(
++        id = "s$i", name = "4K-AR - الفرنساوي ($i)", categoryId = "1", kind = "series",
++        releaseYear = 2026, episodeNumber = i, icon = ""
++    )
++
++    private fun snapshot() = ProviderSnapshot(
++        "Fixture", null,
++        (1..12).map { movie(it) } + (1..12).map { series(it) },
++        listOf(MediaCategory("1", "8K MOVIES", "movie"), MediaCategory("1", "مسلسلات عربية فاي", "series"))
++    )
++
++    private fun setPrivate(obj: Any, field: String, value: Any?) {
++        obj.javaClass.getDeclaredField(field).apply { isAccessible = true }.set(obj, value)
++    }
++
++    private fun scenario(style: String?, theme: String = "atlas", kind: String = "movie",
++                         test: (android.content.Context, UniverseScreen, ProviderUi) -> Unit) {
++        val c = Robolectric.buildActivity(HomeActivity::class.java).create()
++        val s = c.get().screen
++        s.theme = theme
++        val p = s.provider
++        p.testMode = true
++        setPrivate(p, "snapshot", snapshot())
++        val ctx = s.context
++        ctx.getSharedPreferences("appearance", 0).edit().clear().commit()
++        ctx.getSharedPreferences("media-state", 0).edit().clear().commit()
++        if (style != null) VodBrowseStyles.set(ctx, style)
++        // force mode/kind selection through private fields to simulate browse entry
++        setPrivate(p, "mode", kind)
++        setPrivate(p, "category", "")
++        setPrivate(p, "offset", 0)
++        setPrivate(p, "catOffset", 0)
++        try { test(ctx, s, p) } finally { c.destroy() }
++    }
++
++    private fun allTexts(s: UniverseScreen): List<TextView> {
++        val out = mutableListOf<TextView>()
++        fun walk(v: View) {
++            if (v is TextView) out += v
++            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
++        }
++        walk(s)
++        return out
++    }
++
++    @Test fun defaultIsCurrentAndPersists() {
++        scenario(null) { ctx, _, _ ->
++            assertEquals("default", VodBrowseStyles.current(ctx))
++            VodBrowseStyles.set(ctx, "gold")
++            assertEquals("gold", VodBrowseStyles.current(ctx))
++            VodBrowseStyles.set(ctx, "bogus")
++            assertEquals("default", VodBrowseStyles.current(ctx))
++        }
++    }
++
++    @Test fun cycleWalksAllStyles() {
++        scenario(null) { ctx, _, _ ->
++            val seen = (1..5).map { VodBrowseStyles.cycle(ctx) }
++            assertEquals(listOf("cinematic", "posterwall", "tiles", "gold", "default"), seen)
++        }
++    }
++
++    @Test fun titlePrefixStripping() {
++        val (title, badge) = VodBrowseStyles.stripQuality("8K - Thanksgiving (2023)")
++        assertEquals("Thanksgiving (2023)", title)
++        assertEquals("8K", badge)
++        val (t2, b2) = VodBrowseStyles.stripQuality("4K - Test")
++        assertEquals("Test", t2); assertEquals("4K", b2)
++        val e = MediaEntry("x", "8K - Thanksgiving", "1", "movie")
++        assertEquals("Thanksgiving", VodBrowseStyles.displayTitle(e))
++        assertEquals("8K", VodBrowseStyles.badgeFor(e))
++    }
++
++    @Test fun eachStyleRendersCardsForMoviesAndSeries() {
++        for (style in listOf("cinematic", "posterwall", "tiles", "gold")) {
++            scenario(style, kind = "movie") { _, s, p ->
++                // browse via public entry: set mode and call browse
++                try {
++                    val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
++                    m.isAccessible = true; m.invoke(p, "movie", false)
++                } catch (e: Exception) { p.browse("movie") }
++                val cards = (0..9).mapNotNull { s.findViewWithTag<View>("vod-card-m${it+1}") }
++                assertTrue("$style movie cards", cards.size >= 8)
++                assertTrue("$style no leaked prefix", allTexts(s).none { it.text.toString().contains("8K - ") })
++                assertTrue("$style arabic-indic count", allTexts(s).any { it.text.any { c -> c in '٠'..'٩' } })
++            }
++            scenario(style, kind = "series") { _, s, p ->
++                val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
++                m.isAccessible = true; m.invoke(p, "series", false)
++                val cards = (0..9).mapNotNull { s.findViewWithTag<View>("vod-card-s${it+1}") }
++                assertTrue("$style series cards", cards.size >= 8)
++            }
++        }
++    }
++
++    @Test fun titlesEllipsizeAndRtl() {
++        scenario("posterwall", kind = "movie") { _, s, p ->
++            val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
++            m.isAccessible = true; m.invoke(p, "movie", false)
++            val titles = allTexts(s).filter { it.tag?.toString()?.startsWith("vod-title-") == true }
++            assertTrue(titles.isNotEmpty())
++            titles.forEach { assertTrue(it.ellipsize == android.text.TextUtils.TruncateAt.END) }
++            val mixed = allTexts(s).any { it.text.toString().contains("الكل") || it.text.toString().contains("فيلم") }
++            assertTrue(mixed)
++        }
++    }
++
++    @Test fun focusIsRestoredAfterReBrowse() {
++        scenario("posterwall", kind = "movie") { _, s, p ->
++            val m = p.javaClass.getDeclaredMethod("browse", String::class.java, Boolean::class.javaPrimitiveType)
++            m.isAccessible = true; m.invoke(p, "movie", false)
++            val getField = { name: String ->
++                val f = p.javaClass.getDeclaredField(name); f.isAccessible = true; f.get(p) as Int?
++            }
++            // simulate focus card index 3 then rebrowse
++            val f = p.javaClass.getDeclaredField("nextCardFocus"); f.isAccessible = true; f.set(p, 3)
++            m.invoke(p, "movie", false)
++            assertEquals("vod-card-m4", s.findFocus()?.tag)
++        }
++    }
++
++    @Test fun settingsExposeRowInEveryThemeFamily() {
++        for (theme in listOf("red", "royal", "harak", Atlas.ID, "graphite", "aurora")) {
++            scenario(null, theme = theme) { _, s, _ ->
++                s.openThemes()
++                val row = allTexts(s).firstOrNull { it.text.toString().contains("نمط الأفلام والمسلسلات") }
++                assertNotNull("$theme settings row", row)
++            }
++        }
++    }
++}

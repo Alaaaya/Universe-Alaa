@@ -1,0 +1,104 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -2,7 +2,7 @@
+ android {
+  namespace = "com.alaa.universe"
+  compileSdk = 36
+- defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 101; versionName = "1.0.1" }
++ defaultConfig { applicationId = "com.alaa.universe"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; minSdk = 23; targetSdk = 36; versionCode = 102; versionName = "1.0.2" }
+  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+  buildTypes {
+   create("atlasPreview") {
+--- a/app/src/main/java/com/alaa/universe/FullscreenControls.kt
++++ b/app/src/main/java/com/alaa/universe/FullscreenControls.kt
+@@ -379,7 +379,7 @@
+             visibility=View.VISIBLE
+         }
+         main.removeCallbacks(hide)
+-        if(attached)main.postDelayed(hide,4000)
++        if(attached)main.postDelayed(hide,if(pillActive) 1000 else 4000)
+     }
+     fun setAtlasDrawerOpen(open:Boolean){
+         val channels=atlasChannels?:return
+@@ -394,11 +394,8 @@
+             pillShowing=false
+             pillTooltip?.visibility=View.GONE
+             animate().cancel()
+-            animate().alpha(0f).translationY(12f).setDuration(150).withEndAction{
+-                if(!pillShowing){visibility=View.INVISIBLE;alpha=1f;translationY=0f}
+-            }.start()
+-            // Guarantees the final state even if frame callbacks never run.
+-            main.postDelayed({if(!pillShowing){visibility=View.INVISIBLE;alpha=1f;translationY=0f}},170)
++            // The requested one-second timeout ends with a fully hidden bar.
++            visibility=View.INVISIBLE;alpha=1f;translationY=0f
+         } else {
+             visibility=View.INVISIBLE
+         }
+--- a/app/src/main/java/com/alaa/universe/ProviderUi.kt
++++ b/app/src/main/java/com/alaa/universe/ProviderUi.kt
+@@ -2822,6 +2822,15 @@
+         if(!dpad)return false
+         if(panelSelected && !panel.tick())return true
+         val controls=fullscreenControls?:return false
++        // In the floating live bar, channel up/down always zaps, including while
++        // the bar is visible; left/right remain available to wake/navigate it.
++        if(controls.pillStyleActive && (key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN)){
++            val hidden=controls.visibility!=View.VISIBLE
++            hiddenRemoteKeys.add(key)
++            zap(if(key==KeyEvent.KEYCODE_DPAD_UP)-1 else 1,keepControlsHidden=hidden)
++            if(!hidden)controls.reveal()
++            return true
++        }
+         if(controls.visibility!=View.VISIBLE){
+             hiddenRemoteKeys.add(key)
+             if(controls.live && (key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN))
+--- a/app/src/test/java/com/alaa/universe/PlayerBarPillTest.kt
++++ b/app/src/test/java/com/alaa/universe/PlayerBarPillTest.kt
+@@ -132,7 +132,46 @@
+   assertEquals(View.VISIBLE,o.visibility)
+   assertEquals("pill-player-channels",o.findFocus()?.tag)
+   // Auto-hide fires without input.
+-  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(4500))
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
++  assertEquals(View.INVISIBLE,o.visibility)
++  s.exo.release()
++ }
++
++ @Test fun pillOneSecondWakeAndChannelKeysThroughActivity(){
++  val s=setup("royal",true)
++  val a=s.a;val p=a.screen.provider;val o=overlay(a)
++  val repo=ProviderRepository(CredentialVault(a,{javax.crypto.spec.SecretKeySpec(ByteArray(16){5},"AES")},"pill-remote-fixture")){url->
++   when {
++    url.contains("categories")->"""[{"category_id":"7","category_name":"News"}]"""
++    url.contains("action=")->if(url.contains("get_live_streams"))
++     """[{"stream_id":1,"category_id":"7","name":"One"},{"stream_id":2,"category_id":"7","name":"Two"},{"stream_id":3,"category_id":"7","name":"Three"}]""" else "[]"
++    else->"""{"user_info":{"auth":1,"status":"Active"}}"""
++   }
++  }
++  val snap=repo.connect(ProviderLogin("Fixture","https://provider.invalid","u","p"))
++  field(p,"manualRepository",repo);field(p,"snapshot",snap)
++  field(p.playback,"entry",snap.entries[1]);field(p,"selected",snap.entries[1])
++  o.showChannel(snap.entries[1],"News",false);o.initialFocus()
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(999))
++  assertEquals(View.VISIBLE,o.visibility)
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
++  assertEquals("hidden after one second",View.INVISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_UP)
++  assertEquals("1",p.playback.entry?.id);assertEquals(View.INVISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_DOWN)
++  assertEquals("2",p.playback.entry?.id);assertEquals(View.INVISIBLE,o.visibility)
++  for(key in listOf(KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT)){
++   press(a,key);assertEquals(View.VISIBLE,o.visibility)
++   assertEquals("2",p.playback.entry?.id)
++   shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
++   assertEquals(View.INVISIBLE,o.visibility)
++  }
++  press(a,KeyEvent.KEYCODE_DPAD_RIGHT)
++  press(a,KeyEvent.KEYCODE_DPAD_DOWN)
++  assertEquals("3",p.playback.entry?.id);assertEquals(View.VISIBLE,o.visibility)
++  press(a,KeyEvent.KEYCODE_DPAD_UP)
++  assertEquals("2",p.playback.entry?.id);assertEquals(View.VISIBLE,o.visibility)
++  shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
+   assertEquals(View.INVISIBLE,o.visibility)
+   s.exo.release()
+  }
