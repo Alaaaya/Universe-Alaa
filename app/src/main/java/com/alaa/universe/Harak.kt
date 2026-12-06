@@ -62,7 +62,7 @@ object Harak {
             icon(s,icons[i],36,if(i==7)999 else 145+i*78,32,32)
             if(i==active)it.background=box(0xff252019.toInt())
         }}
-        rows.forEachIndexed{i,v->v.nextFocusUpId=rows.getOrNull(i-1)?.id?:v.id;v.nextFocusDownId=rows.getOrNull(i+1)?.id?:v.id}
+        rows.forEachIndexed{i,v->v.tag="harak-nav-$i";v.nextFocusUpId=rows.getOrNull(i-1)?.id?:v.id;v.nextFocusDownId=rows.getOrNull(i+1)?.id?:v.id}
         label(s,if(title.isBlank())"ابحث عن قناة، فيلم أو مسلسل ..." else title,348,22,640,64,27f).apply{background=box();setPadding(22,0,22,0)}
         label(s,screen.fixedClock?:java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date()),1665,16,210,58,46f,true,GOLD).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
         label(s,java.text.SimpleDateFormat("EEEE، d MMMM yyyy",java.util.Locale.forLanguageTag("ar")).format(java.util.Date()),1530,76,345,26,18f,false,MUTED).gravity=Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -88,7 +88,7 @@ object Harak {
             val x=348+i*258
             val b=button(s,"",x,576,238,124,26f){
                 when(i){0->screen.categories();1->screen.catalogue(false);2->screen.catalogue(true);3->screen.provider.openSaved("favorites");4->screen.provider.openSaved("recent");5->screen.provider.refresh()}
-            };b.contentDescription=t
+            };b.contentDescription=t;b.tag="harak-tile-$i"
             icon(s,tileIcons[i],x+20,598,42,42)
             label(s,t,x+78,591,151,50,21f)
             val count=when(i){0->screen.provider.homeCount("live").toString();1->screen.provider.homeCount("movie").toString();2->screen.provider.homeCount("series").toString();else->""}
@@ -99,15 +99,17 @@ object Harak {
         button(s,"عرض الكل",1710,740,166,50,21f){screen.catalogue(false)}
         entries.filter{it.kind=="movie"||it.kind=="series"}.take(6).forEachIndexed{i,e->
             val x=348+i*250
-            button(s,"",x,808,208,360){screen.provider.openHomeEntry(e)}.contentDescription=e.name
+            button(s,"",x,808,208,360){screen.provider.openHomeEntry(e)}.also{it.contentDescription=e.name;it.tag="harak-poster-"+e.id}
             val image=ImageView(s.context).apply{scaleType=ImageView.ScaleType.FIT_CENTER;clipToOutline=false;background=box()}
             s.put(image,x+7,808,194,292);screen.provider.homeArtwork(e,image)
             label(s,"HD",x+12,822,50,30,16f,false,GOLD).background=box()
         }
+        play.tag="harak-play"
         nav.forEach{it.nextFocusRightId=play.id}
         cards.first().nextFocusLeftId=nav.first().id;play.nextFocusLeftId=nav.first().id
         play.nextFocusDownId=cards.first().id
-        play.requestFocus()
+        val restoreTarget=screen.harakFocusTag?.let{s.findViewWithTag<View>(it)}
+        (restoreTarget?:play).requestFocus()
         // One short arrival, never a permanent render loop on low-memory TVs.
         s.alpha=0f;s.animate().alpha(1f).setDuration(250).start()
     }

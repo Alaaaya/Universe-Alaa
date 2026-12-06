@@ -353,7 +353,28 @@ class FullscreenControls(
             stage.place(percent,100,861,400,40,22f);stage.place(total,1420,861,400,40,22f)
             stage.place(remaining,1620,915,200,40,24f)
             stage.place(heart,1740,970,74,74)
+            buttons.filterIsInstance<Control>().firstOrNull{it.icon=="prev"}?.let{stage.place(it,686,900,74,74)}
+            buttons.filterIsInstance<Control>().firstOrNull{it.icon=="next"}?.let{stage.place(it,1126,900,74,74)}
+            reapplyHarakVod()
         }
+    }
+    private fun reapplyHarakVod(){
+        if(!harak||live||pillActive)return
+        val backV=stage.findViewWithTag<Control>("universe-back")?:buttons.filterIsInstance<Control>().firstOrNull()?:return
+        val rewind=buttons.filterIsInstance<Control>().firstOrNull{it.icon=="rewind"}?:return
+        val forward=buttons.filterIsInstance<Control>().firstOrNull{it.icon=="forward"}?:return
+        val prev=buttons.filterIsInstance<Control>().firstOrNull{it.icon=="prev"}
+        val next=buttons.filterIsInstance<Control>().firstOrNull{it.icon=="next"}
+        buttons.forEach{if(it!==rewind&&it!==pause&&it!==forward&&it!==prev&&it!==next&&it!==heart&&it!==backV){it.visibility=View.GONE;it.isFocusable=false;it.isFocusableInTouchMode=false}}
+        listOf(rewind,pause,forward).forEach{it.visibility=View.VISIBLE;it.isFocusable=true;it.isFocusableInTouchMode=true;it.isEnabled=true;it.nextFocusUpId=backV.id;it.nextFocusDownId=progress.id}
+        rewind.nextFocusLeftId=rewind.id;rewind.nextFocusRightId=pause.id
+        pause.nextFocusLeftId=rewind.id;pause.nextFocusRightId=forward.id
+        forward.nextFocusLeftId=pause.id;forward.nextFocusRightId=forward.id
+        progress.nextFocusUpId=pause.id;progress.nextFocusDownId=prev?.id?:pause.id
+        progress.nextFocusLeftId=progress.id;progress.nextFocusRightId=progress.id
+        backV.nextFocusDownId=progress.id
+        prev?.let{it.visibility=View.VISIBLE;it.isFocusable=true;it.isFocusableInTouchMode=true;it.nextFocusUpId=progress.id;it.nextFocusDownId=it.id;it.nextFocusLeftId=it.id;it.nextFocusRightId=next?.id?:it.id}
+        next?.let{it.visibility=View.VISIBLE;it.isFocusable=true;it.isFocusableInTouchMode=true;it.nextFocusUpId=progress.id;it.nextFocusDownId=it.id;it.nextFocusLeftId=prev?.id?:it.id;it.nextFocusRightId=it.id}
     }
     private fun rounded(color:Int,r:Float)=GradientDrawable().apply{setColor(color);cornerRadius=r}
     private fun label(s:String,x:Int,y:Int,w:Int,h:Int,size:Float)=TextView(context).apply{
@@ -442,8 +463,11 @@ class FullscreenControls(
         progress.visibility=if(live)View.INVISIBLE else View.VISIBLE
         progress.isEnabled=known && !live
         progress.isFocusable=known && !live
-        if(!((harak||atlas)&&live) && !pillActive)buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
-        if(!(harak&&live) && !pillActive)buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
+        if(harak && !live && !pillActive){reapplyHarakVod()}
+        else {
+            if(!((harak||atlas)&&live) && !pillActive)buttons.drop(1).forEach{it.nextFocusUpId=if(known && !live)progress.id else buttons.first().id}
+            if(!(harak&&live) && !pillActive)buttons.first().nextFocusDownId=if(known && !live)progress.id else leadingControl().id
+        }
         (stage.findViewWithTag<TextView>("elapsed-time")).text=if(live)copy("● مباشر","● LIVE") else clock(position)
         percent.text=if(live)copy("بث مباشر","Live broadcast") else if(known)"${(progress.fraction*100).toInt()}%" else if(harak||atlas)"المدة غير متاحة" else "Duration unavailable"
         total.text=if(!live&&known)(if(harak||atlas)"المدة  " else "Total  ")+clock(duration) else ""

@@ -29,6 +29,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     var selectedCategory=0;private set
     var selectedChannel=0;private set
     private var homeIndex=0
+    internal var harakFocusTag:String?=null
+    internal var detailOrigin:String?=null
     private var channelOffset=0
     private var channelFocus=0
     private var categoryFocus=0
@@ -109,8 +111,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         if(homeTheme=="prayer"){prayerHome();return}
         if(modern){modernHome();return}
         if(theme=="harak"){Harak.home(this,stage);return}
-        if(theme==Atlas.ID){Atlas.home(this,stage,homeIndex){i->
-            homeIndex=i;when(i){0->categories();1->catalogue(false);2->catalogue(true);3->themeDialog();4->provider.loginDialog();5->provider.refresh()}
+        if(theme==Atlas.ID){val atlasIndex=when(homeIndex){3->4;4->3;else->homeIndex};Atlas.home(this,stage,atlasIndex){i->
+            homeIndex=when(i){3->4;4->3;else->i};when(i){0->categories();1->catalogue(false);2->catalogue(true);3->themeDialog();4->provider.loginDialog();5->provider.refresh()}
         };return}
         text(provider.snapshot?.name?:"Not connected",54,43,250,38,25f,0xff9aaec8.toInt())
         text(clock(),338,43,180,38,25f,0xff9aaec8.toInt()).tag="classic-home-clock"
@@ -241,9 +243,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         focus(cards[homeIndex])
     }
     fun openThemes()=themeDialog()
-    private fun themeDialog() {
+    private fun themeDialog(focusTag:String?=null) {
         page="themes";reset()
-        if(theme==Atlas.ID){atlasSettings();return}
+        if(theme==Atlas.ID){atlasSettings(focusTag=focusTag);return}
         val listX=100
         text("Theme",listX,80,1100,100,56f).apply{gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         val labels=listOf("Royal Blue","Sunset Prayer","هارك · Noir et Or","أطلس · Atlas","Graphite · غرافيت","Aurora · شفق")
@@ -252,12 +254,12 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }}.toMutableList()
         val active=if(homeTheme=="prayer")1 else if(theme=="harak")2 else if(theme==Atlas.ID)3 else if(theme=="graphite")4 else if(theme=="aurora")5 else 0
         val updates=button("Check for updates",1240,230,570,100,32f){(context as? HomeActivity)?.updater?.check()}
-        val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog() else home()}.apply{tag="theme-adhan-toggle"}
-        val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog() else home()}}.apply{tag="theme-adhan-voice"}
+        val adhanToggle=button(if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل",1240,345,570,100,32f){val on=!AdhanPrefs.isEnabled(context);AdhanPrefs.setEnabled(context,on);if(on)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context);if(page=="themes")themeDialog("theme-adhan-toggle") else home()}.apply{tag="theme-adhan-toggle"}
+        val adhanVoice=button("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}",1240,460,570,100,32f){AdhanVoicePicker.show(context){if(page=="themes")themeDialog("theme-adhan-voice") else home()}}.apply{tag="theme-adhan-voice"}
         val hiddenRow=button("الفئات المخفية (${provider.hiddenCount()})",1240,575,570,100,32f){provider.showHiddenCategories()}.apply{tag="theme-hidden-categories"}
-        val vodStyle=button("نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",1240,690,570,100,32f){VodBrowseStyles.cycle(context);if(page=="themes")themeDialog() else home()}.apply{tag="vod-browse-style-setting"}
-        val seriesStyle=button("نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",1240,805,570,100,32f){SeriesPageStyles.cycle(context);if(page=="themes")themeDialog() else home()}.apply{tag="series-page-style-setting"}
-        val playerBar=button(PlayerBarStyle.label(context,false),1240,920,570,100,32f){PlayerBarStyle.showPicker(context,arabic){if(page=="themes")themeDialog() else home()}}.apply{tag="player-bar-style-setting"}
+        val vodStyle=button("نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",1240,690,570,100,32f){VodBrowseStyles.cycle(context);if(page=="themes")themeDialog("vod-browse-style-setting") else home()}.apply{tag="vod-browse-style-setting"}
+        val seriesStyle=button("نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",1240,805,570,100,32f){SeriesPageStyles.cycle(context);if(page=="themes")themeDialog("series-page-style-setting") else home()}.apply{tag="series-page-style-setting"}
+        val playerBar=button(PlayerBarStyle.label(context,false),1240,920,570,100,32f){PlayerBarStyle.showPicker(context,arabic){if(page=="themes")themeDialog("player-bar-style-setting") else home()}}.apply{tag="player-bar-style-setting"}
         fun paint(v:TextView,f:Boolean,selected:Boolean){
             v.background=surface(if(f)0xff253246.toInt() else 0xff151d2c.toInt(),if(f||selected)accent else 0xff384151.toInt()).apply{cornerRadius=18f}
         }
@@ -278,7 +280,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         connect(playerBar,-1);playerBar.nextFocusLeftId=rows[active].id
         updates.nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=updates.id;adhanToggle.nextFocusDownId=adhanVoice.id;adhanVoice.nextFocusUpId=adhanToggle.id;adhanVoice.nextFocusDownId=hiddenRow.id;hiddenRow.nextFocusUpId=adhanVoice.id;hiddenRow.nextFocusDownId=vodStyle.id;vodStyle.nextFocusUpId=hiddenRow.id;vodStyle.nextFocusDownId=seriesStyle.id;seriesStyle.nextFocusUpId=vodStyle.id;seriesStyle.nextFocusDownId=playerBar.id;playerBar.nextFocusUpId=seriesStyle.id;playerBar.nextFocusDownId=playerBar.id
         if(back!=null){rows.first().nextFocusUpId=back.id;updates.nextFocusUpId=back.id;back.nextFocusDownId=rows[active].id}
-        focus(rows[active])
+        focus(stage.findViewWithTag<View>(focusTag)?:rows[active])
 
     }
     private fun selectAppearance(i:Int){
@@ -287,7 +289,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         }
         context.getSharedPreferences("appearance",0).edit().putString("home",homeTheme).putString("theme",theme).apply();home()
     }
-    private fun atlasSettings(focusDrawer:Boolean=false, focusAdhanIndex:Int=-1){
+    private fun atlasSettings(focusDrawer:Boolean=false, focusAdhanIndex:Int=-1, focusTag:String?=null){
         val back=stage.findViewWithTag<View>("universe-back")?:BackButton.add(stage,Atlas.mint){back()}
         Atlas.heading(stage,"الإعدادات","خصّص المظهر وأدر مكتبة المشاهدة")
         Atlas.section(stage,"المظهر",54,187,846,60)
@@ -306,13 +308,13 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             Atlas.row(stage,title,54,267+i*65,846,56,28f,i==if(prayerActive)1 else 3,true){selectAppearance(i)}
         }
         val playerBar=Atlas.row(stage,PlayerBarStyle.label(context,true),54,652,846,56,28f,PlayerBarStyle.pill(context),true){
-            PlayerBarStyle.showPicker(context,true){atlasSettings(true)}
+            PlayerBarStyle.showPicker(context,true){atlasSettings(true,focusTag="atlas-player-bar-style")}
         }.apply{tag="atlas-player-bar-style"}
         val tools=listOf(
             Atlas.row(stage,"إدارة مصدر المشاهدة",958,262,908,56,30f,false,true){provider.loginDialog()},
             Atlas.row(stage,"تحديث المكتبة",958,322,908,56,30f,false,true){provider.refresh()},
             Atlas.row(stage,"التحقّق من تحديث التطبيق",958,382,908,56,30f,false,true){(context as? HomeActivity)?.updater?.check()},
-            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",958,442,908,56,30f,false,true){DrawerAppearance.toggle(context);reset();atlasSettings(true)}
+            Atlas.row(stage,if(DrawerAppearance.roomy(context)) "عرض القنوات: مريح" else "عرض القنوات: مكثّف",958,442,908,56,30f,false,true){DrawerAppearance.toggle(context);reset();atlasSettings(true,focusTag="atlas-drawer-toggle")}.apply{tag="atlas-drawer-toggle"}
         )
         Atlas.section(stage,"الأذان",54,505,908,32)
         val voiceIdx=AdhanPrefs.voiceIndex(context)
@@ -327,8 +329,8 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             }.apply{tag="atlas-adhan-voice-$i"}
         }
         val hiddenRow=Atlas.row(stage,"الفئات المخفية (${provider.hiddenCount()})",958,868,908,49,27f,false,true){provider.showHiddenCategories()}.apply{tag="atlas-hidden-categories"}
-        val vodStyle=Atlas.row(stage,"نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",958,924,908,49,27f,false,true){VodBrowseStyles.cycle(context);reset();atlasSettings(true)}.apply{tag="atlas-vod-browse-style"}
-        val seriesStyle=Atlas.row(stage,"نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",958,979,908,49,27f,false,true){SeriesPageStyles.cycle(context);reset();atlasSettings(true)}.apply{tag="atlas-series-page-style"}
+        val vodStyle=Atlas.row(stage,"نمط الأفلام والمسلسلات: ${VodBrowseStyles.label(VodBrowseStyles.current(context))}",958,924,908,49,27f,false,true){VodBrowseStyles.cycle(context);reset();atlasSettings(true,focusTag="atlas-vod-browse-style")}.apply{tag="atlas-vod-browse-style"}
+        val seriesStyle=Atlas.row(stage,"نمط صفحة المسلسلات: ${SeriesPageStyles.label(SeriesPageStyles.current(context))}",958,979,908,49,27f,false,true){SeriesPageStyles.cycle(context);reset();atlasSettings(true,focusTag="atlas-series-page-style")}.apply{tag="atlas-series-page-style"}
         Atlas.vertical(themes);Atlas.vertical(tools);Atlas.vertical(adhanVoices)
         tools.last().nextFocusDownId=adhanToggle.id;adhanToggle.nextFocusUpId=tools.last().id
         themes.forEachIndexed{i,v->v.nextFocusRightId=tools[i.coerceAtMost(tools.lastIndex)].id}
@@ -340,7 +342,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         tools.first().nextFocusUpId=back.id;themes.first().nextFocusUpId=back.id
         // LTR: Arabic labels are left-aligned; focus graph is set against real positions above.
         back.nextFocusDownId=themes.first().id;back.nextFocusRightId=tools.first().id
-        focus(if(focusAdhanIndex>=0) (if(focusAdhanIndex==0)adhanToggle else adhanVoices[(focusAdhanIndex-1).coerceIn(0,adhanVoices.lastIndex)]) else if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
+        focus(stage.findViewWithTag<View>(focusTag)?:if(focusAdhanIndex>=0) (if(focusAdhanIndex==0)adhanToggle else adhanVoices[(focusAdhanIndex-1).coerceIn(0,adhanVoices.lastIndex)]) else if(focusDrawer)tools.last() else themes[if(prayerActive)1 else 3])
     }
     private fun daysLeft()=provider.snapshot?.let{it.expires?.let{_->it.daysLeft(System.currentTimeMillis()).toString()}?:"Unlimited / unknown"}?:"—"
     fun categories() {
@@ -491,7 +493,7 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         if(!previewFixtures&&provider.back())return true
         if(!previewFixtures)provider.stop()
         if(fullscreen){fullscreen=false;if(page=="series-detail")seriesDetail() else if(page=="movie-detail")movieDetail() else live();return true}
-        if(page=="movie-detail"||page=="series-detail"){catalogue(seriesMode);return true}
+        if(page=="movie-detail"||page=="series-detail"){if(detailOrigin=="home"){detailOrigin=null;home();return true};catalogue(seriesMode);return true}
         if(page=="movies"||page=="series"){home();return true}
         if(page=="themes"){home();return true}
         if(page=="live"){if(theme==Atlas.ID)home() else categories();return true}
@@ -500,9 +502,17 @@ class UniverseScreen(context:Context): FrameLayout(context) {
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
         if(!previewFixtures&&provider.key(event))return true
-        if(super.dispatchKeyEvent(event))return true
+        val dpadDir=event.keyCode in listOf(19,20,21,22)
+        // Held D-pad: consume repeats except every 3rd, so paging rebuilds are throttled.
+        if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount>0 && dpadDir && event.repeatCount%3!=0)return true
+        if(super.dispatchKeyEvent(event)){
+            if(event.action==KeyEvent.ACTION_DOWN)harakFocusTag=findFocus()?.tag as? String
+            return true
+        }
         if(event.action!=KeyEvent.ACTION_DOWN)return false
         val d=when(event.keyCode){21->View.FOCUS_LEFT;22->View.FOCUS_RIGHT;19->View.FOCUS_UP;20->View.FOCUS_DOWN;else->return false}
-        return findFocus()?.focusSearch(d)?.requestFocus()?:false
+        val moved=findFocus()?.focusSearch(d)?.requestFocus()?:false
+        if(moved)harakFocusTag=findFocus()?.tag as? String
+        return moved
     }
 }
