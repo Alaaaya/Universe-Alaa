@@ -655,7 +655,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             val titleRow=android.widget.FrameLayout(context)
             titleRow.addView(titleView,android.widget.FrameLayout.LayoutParams(-1,-2))
             if(saved!=null){
-                val more=TextView(context).apply{text="⋮";textSize=20f;setTextColor(accent);gravity=Gravity.CENTER;contentDescription=L("More options","خيارات إضافية");setOnClickListener{v->android.widget.PopupMenu(context,v).apply{menu.add(L("Remove saved playlist","إزالة القائمة المحفوظة"));setOnMenuItemClickListener{confirmRemove();true}}.show()}}
+                val more=ImageView(context).apply{setImageResource(R.drawable.ic_more_vert);imageTintList=android.content.res.ColorStateList.valueOf(accent);contentDescription=L("More options","خيارات إضافية");isClickable=true;isFocusable=true;setOnClickListener{v->android.widget.PopupMenu(context,v).apply{menu.add(L("Remove saved playlist","إزالة القائمة المحفوظة"));setOnMenuItemClickListener{confirmRemove();true}}.show()}}
                 titleRow.addView(more,android.widget.FrameLayout.LayoutParams(PremiumDialogs.dp(context,40),PremiumDialogs.dp(context,32),Gravity.END or Gravity.CENTER_VERTICAL))
             }
             card.addView(titleRow)
@@ -1203,13 +1203,21 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
     }
     private var vodPreviousFocus: String? = null
+    /** Shared vector icon (Material Symbols Rounded 400) tinted + sized for compound drawables. */
+    private fun vecIcon(res: Int, tint: Int, sizeDp: Int): android.graphics.drawable.Drawable? {
+        val d = androidx.core.content.ContextCompat.getDrawable(context, res)?.mutate() ?: return null
+        d.setTint(tint)
+        val px = (sizeDp * context.resources.displayMetrics.density).toInt()
+        d.setBounds(0, 0, px, px)
+        return d
+    }
+
     private fun vodStageSetup(tag: String, kind: String): Boolean {
         val samePage = stage?.parent === screen && stage?.tag == tag
         if (samePage) vodPreviousFocus = screen.findFocus()?.tag as? String
         reset()
         stage!!.tag = tag
         stage!!.layoutDirection = View.LAYOUT_DIRECTION_LTR
-        stage!!.setBackgroundColor(android.graphics.Color.parseColor("#0C0C12"))
         return samePage
     }
     private fun vodLabel(value: String, x: Int, y: Int, w: Int, h: Int, size: Float, color: Int, bold: Boolean = false, center: Boolean = false, right: Boolean = true): TextView {
@@ -1340,7 +1348,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         // hero buttons
         val focused0 = items.firstOrNull()
         val heroPlay = TextView(context).apply {
-            text = "▶ تشغيل"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFF111629.toInt())
+            text = "تشغيل"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFF111629.toInt())
+            setCompoundDrawables(vecIcon(R.drawable.ic_play_arrow, 0xFF111629.toInt(), 24), null, null, null); compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
             id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
             tag = "vod-hero-play"
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(Color.WHITE) }
@@ -1348,11 +1357,12 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         s.put(heroPlay, 1480, 300, 220, 56)
         val heroFav = TextView(context).apply {
-            text = "♡ للمفضلة"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = "للمفضلة"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setCompoundDrawables(vecIcon(R.drawable.ic_favorite_border, Color.WHITE, 24), null, null, null); compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
             id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
             tag = "vod-hero-fav"
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(0x33FFFFFF.toInt()) }
-            setOnClickListener { heroEntry?.let { if(!favorites.add(identity(it)))favorites.remove(identity(it)); saveState(); this@apply.text = if(identity(it) in favorites) "♥ للمفضلة" else "♡ للمفضلة" } }
+            setOnClickListener { heroEntry?.let { if(!favorites.add(identity(it)))favorites.remove(identity(it)); saveState(); this@apply.setCompoundDrawables(vecIcon(if(identity(it) in favorites) R.drawable.ic_favorite else R.drawable.ic_favorite_border, Color.WHITE, 24), null, null, null) } }
         }
         s.put(heroFav, 1300, 300, 180, 56)
         val heroDetails = TextView(context).apply {
@@ -1438,7 +1448,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         vodLabel("أطلس / مكتبة المشاهدة", railX, 170, railW, 32, 20f, 0xFFB9BDD5.toInt(), false, false, true)
         // search field
         val search = TextView(context).apply {
-            text = "🔍 بحث سريع"; textSize = 20f; setTextColor(0xFFB9BDD5.toInt()); gravity = Gravity.CENTER
+            text = "بحث سريع"; textSize = 20f; setTextColor(0xFFB9BDD5.toInt()); gravity = Gravity.CENTER
+            setCompoundDrawables(vecIcon(R.drawable.ic_search, 0xFFB9BDD5.toInt(), 24), null, null, null); compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
             id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
             tag = "vod-posterwall-search"
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f; setColor(0xFF1B1F33.toInt()) }
@@ -1528,7 +1539,6 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun vodTiles(kind: String) {
         vodStageSetup("vod-tiles-$kind", kind)
         val s = stage!!
-        s.setBackgroundColor(android.graphics.Color.parseColor("#05070F"))
         val bg = View(context).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1543,7 +1553,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         currentList = entries()
         // search + sort
         val search = TextView(context).apply {
-            text = "🔍 بحث"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            text = "بحث"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+            setCompoundDrawables(vecIcon(R.drawable.ic_search, Color.WHITE, 24), null, null, null); compoundDrawablePadding = (8 * context.resources.displayMetrics.density).toInt()
             id = View.generateViewId(); isFocusable = true; isFocusableInTouchMode = true; isClickable = true
             tag = "vod-tiles-search"
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF2F6BFF.toInt()) }
@@ -1615,14 +1626,14 @@ class ProviderUi(private val screen:UniverseScreen) {
             val badge = VodBrowseStyles.badgeFor(e)
             if (badge != null) {
                 val b = vodLabel(VodBrowseStyles.lri(badge), x + 12, y + 12, 70, 32, 16f, Color.WHITE, true, true)
-                b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f; setColor(0xFFFF7A1A.toInt()) }
+                b.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 12f; setColor(0xFFC2410C.toInt()) }
                 b.tag = "vod-badge-${e.id}"
             }
             val year = e.releaseYear?.let { VodBrowseStyles.arDigits(it) } ?: ""
             if (year.isNotBlank()) vodLabel(VodBrowseStyles.lri(year), x + 12, y + 308, 336, 32, 18f, 0xFFB9BDD5.toInt(), false, true)
             v.setOnFocusChangeListener { view, f ->
                 if (f) {
-                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFFFF7A1A.toInt()); setStroke(3, Color.WHITE) }
+                    view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFFC2410C.toInt()); setStroke(4, Color.WHITE) }
                     view.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start()
                 } else {
                     view.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 20f; setColor(0xFF16213A.toInt()); setStroke(2, 0xFF2A4A7A.toInt()) }
@@ -1651,7 +1662,6 @@ class ProviderUi(private val screen:UniverseScreen) {
     private fun vodGold(kind: String) {
         vodStageSetup("vod-gold-$kind", kind)
         val s = stage!!
-        s.setBackgroundColor(android.graphics.Color.parseColor("#0C0A07"))
         // soft gold glow top-right (gradient only, no blur)
         val glow = View(context).apply {
             background = android.graphics.drawable.GradientDrawable(
@@ -2468,7 +2478,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         restart.nextFocusDownId = autoplay.id
         autoplay.nextFocusRightId = if(restartOn)restart.id else (resume?.id ?: autoplay.id); autoplay.nextFocusLeftId = autoplay.id
         autoplay.nextFocusDownId = chips.firstOrNull()?.id ?: eps.firstOrNull()?.id ?: autoplay.id
-        sText("OK للتشغيل  ◀ ▶ للتنقل بين الأزرار والحلقات", 1100, 1005, 760, 40, 22f, 0xffb9b3d6.toInt(), right = true)
+        sText("OK للتشغيل، الأسهم للتنقل بين الأزرار والحلقات", 1100, 1005, 760, 40, 22f, 0xffb9b3d6.toInt(), right = true)
         styledInitialFocus(data, resume, eps, chips)
     }
 
@@ -2488,7 +2498,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         pillItems += SeriesPageStyles.arDigits(data.all.size) + " حلقة"
         sPills(pillItems, 1590, 195, 48, 24f, 0x88518DF4.toInt(), 0xffcfe4ff.toInt())
         sText(data.entry.plot.ifBlank { "مسلسل من قائمة المشاهدة المتصلة" }, 900, 260, 690, 96, 25f, 0xffa9bfd9.toInt(), lines = 3, right = true)
-        val resume = sResumeButton(data, 1230, 390, 360, 76, 26f, 0xffFFB636.toInt(), 0xffFF7A1A.toInt(), Color.WHITE, 0xFF1A1206.toInt(), 20f)
+        val resume = sResumeButton(data, 1230, 390, 360, 76, 26f, 0xffFFB636.toInt(), 0xffC2410C.toInt(), Color.WHITE, 0xFF1A1206.toInt(), 20f)
         val autoplay = styledAutoplayToggle().invoke(870, 390, 350, 76, 24f, 0x26FFFFFF.toInt(), 0x44FFFFFF.toInt(), blue, Color.WHITE, 20f, 1.05f)
         sText("الحلقات", 1640, 520, 220, 56, 36f, Color.WHITE, right = true, bold = true)
         val chips = sSeasonChips(data, 60, 520, 170, 56, 12, 25f, blue, Color.WHITE, 0x26FFFFFF.toInt(), Color.WHITE, blue, 6)
@@ -2498,7 +2508,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             val number = styledEpisodeNumber(e, data.all)
             val col = i % 5; val rowIdx = i / 5
             val x = 96 + col * 348; val y = 610 + rowIdx * 184
-            val tile = sButton("", x, y, 340, 170, 24f, 0xff152244.toInt(), 0xffFF7A1A.toInt(), Color.WHITE, Color.WHITE, 18f, 1.07f) {
+            val tile = sButton("", x, y, 340, 170, 24f, 0xff152244.toInt(), 0xffC2410C.toInt(), Color.WHITE, Color.WHITE, 18f, 1.07f) {
                 styledPlay(e)
             }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
             sText(SeriesPageStyles.arWord("الحلقة", number), x + 24, y + 16, 292, 36, 22f, 0xff9fc0f5.toInt(), right = true)
@@ -2507,8 +2517,8 @@ class ProviderUi(private val screen:UniverseScreen) {
             if (styledWatched(e)) {
                 val dot = View(context).apply { background = styledBox(blue, null, 22f); isFocusable = false }
                 stage!!.put(dot, x + 16, y + 16, 44, 44)
-                val check = sText("✓", x + 16, y + 18, 44, 40, 26f, Color.WHITE, bold = true)
-                check.gravity = Gravity.CENTER
+                val check = ImageView(context).apply { setImageResource(R.drawable.ic_check_circle); imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE); isFocusable = false }
+                stage!!.put(check, x + 24, y + 24, 28, 28)
             }
             val frac = styledProgressFraction(e, data)
             if (frac > 0f) sProgressBar(x + 24, y + 152, 292, frac, 0x33FFFFFF.toInt(), blue, 5)
@@ -2579,7 +2589,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val eps = data.all.drop(episodeOffset).take(page).mapIndexed { i, e ->
             val number = styledEpisodeNumber(e, data.all)
             val y = 150 + i * 74
-            val row = sButton("", 60, y, 1300, 64, 25f, 0x00FFFFFF.toInt(), lavender, lavender, Color.WHITE, 10f, strokeN = null) {
+            val row = sButton("", 60, y, 1300, 64, 25f, 0x00FFFFFF.toInt(), 0xFF3B3170.toInt(), lavender, Color.WHITE, 10f, strokeN = null) {
                 styledPlay(e)
             }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
             val circle = View(context).apply {
@@ -2587,7 +2597,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                 isFocusable = false; visibility = View.GONE
             }
             stage!!.put(circle, 1300, y + 10, 44, 44)
-            val play = sText("▶", 1300, y + 12, 44, 40, 20f, Color.WHITE)
+            val play = sText("تشغيل", 1300, y + 12, 116, 40, 20f, Color.WHITE)
             play.gravity = Gravity.CENTER
             play.visibility = View.GONE
             val rowFocus = row.onFocusChangeListener
@@ -2604,7 +2614,7 @@ class ProviderUi(private val screen:UniverseScreen) {
                     val remain = ((pt.durationMs - pt.positionMs + 59999) / 60000).toInt()
                     "باقي " + SeriesPageStyles.arDigits(remain) + " د"
                 }
-                styledWatched(e) -> "✓ شوهدت"
+                styledWatched(e) -> "شوهدت"
                 else -> styledDurationMin(e)
             }
             if (status.isNotEmpty()) sText(status, 76, y, 220, 64, 24f,
@@ -2670,7 +2680,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             if (pt != null && pt.durationMs > 0) {
                 sProgressBar(100, 225, 480, pt.positionMs.toFloat() / pt.durationMs, 0x33D4A64A.toInt(), gold, 6)
             }
-            sButton("استكمال من " + (pt?.let { SeriesPageStyles.arDigits(PlaybackProgressStore.formatTime(it.positionMs)) } ?: "") + " ▶", 100, 250, 480, 64, 24f, gold, goldLight, gold, 0xFF1A1206.toInt(), 16f) {
+            sButton("استكمال من " + (pt?.let { SeriesPageStyles.arDigits(PlaybackProgressStore.formatTime(it.positionMs)) } ?: ""), 100, 250, 480, 64, 24f, gold, goldLight, gold, 0xFF1A1206.toInt(), 16f) {
                 styledPlay(ep, pt?.positionMs ?: 0L)
             }.apply { tag = "series-resume" }
         }
@@ -2690,7 +2700,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             }.apply { tag = "series-ep-$i"; contentDescription = styledEpisodeTitle(e, number) }
             sText(SeriesPageStyles.lri("EP") + " " + "%02d".format(number), x + 24, y + 16, 200, 36, 22f, goldLight, bold = true)
             sText(styledEpisodeTitle(e, number), x + 24, y + 56, 292, 40, 24f, beige, lines = 1, right = true)
-            if (styledWatched(e)) sText("✓", x + 24, y + 132, 60, 40, 30f, gold, bold = true)
+            if (styledWatched(e)) stage!!.put(ImageView(context).apply { setImageResource(R.drawable.ic_check_circle); imageTintList = android.content.res.ColorStateList.valueOf(gold); isFocusable = false }, x + 24, y + 132, 28, 28)
             val frac = styledProgressFraction(e, data)
             if (frac > 0f) sProgressBar(x + 24, y + 168, 292, frac, 0x33D4A64A.toInt(), gold, 5)
             cd.also { v ->

@@ -67,6 +67,14 @@ class UniverseScreen(context:Context): FrameLayout(context) {
             setOnFocusChangeListener{_,f->background=if(modern)modernSurface(f) else GradientDrawable().apply{setColor(if(f)0xff1f3f78.toInt() else 0x22020c1c);cornerRadius=12f;setStroke(if(f)4 else 2,if(f)accent else 0xff344253.toInt())}}
             setOnClickListener{action()}
         }
+    /** Shared vector icon (Material Symbols Rounded 400) tinted + sized for compound drawables. */
+    private fun vecIcon(res:Int,tint:Int,sizeDp:Int):android.graphics.drawable.Drawable? {
+        val d=androidx.core.content.ContextCompat.getDrawable(context,res)?.mutate()?:return null
+        d.setTint(tint)
+        val px=(sizeDp*context.resources.displayMetrics.density).toInt()
+        d.setBounds(0,0,px,px)
+        return d
+    }
     internal val modern get()=theme=="graphite"||theme=="aurora"
     internal fun modernSurface(focused:Boolean)=GradientDrawable().apply{
         setColor(if(focused)0xff24425a.toInt() else 0xaa152134.toInt());cornerRadius=18f
@@ -453,9 +461,9 @@ class UniverseScreen(context:Context): FrameLayout(context) {
         text(if(arabic)"لا يوجد بث متصل" else "No stream connected",1030,470,790,70,32f,0xff7f91a8.toInt(),true)
         stage.put(View(context).apply{setBackgroundColor(0xff061426.toInt())},960,777,935,80)
         text(names[selectedChannel],978,787,750,70,31f).typeface=Typeface.DEFAULT_BOLD
-        favorite=button(if(selectedChannel in favorites)"♥" else "♡",1775,787,110,70,47f){
+        favorite=button("",1775,787,110,70,47f){
             if(!favorites.add(selectedChannel))favorites.remove(selectedChannel);live()
-        }.apply{gravity=Gravity.CENTER}
+        }.apply{gravity=Gravity.CENTER;contentDescription=if(selectedChannel in favorites)"إزالة من المفضلة" else "إضافة للمفضلة";setCompoundDrawables(vecIcon(if(selectedChannel in favorites)R.drawable.ic_favorite else R.drawable.ic_favorite_border,0xFFE2EAF6.toInt(),32),null,null,null)}
         favorite.nextFocusLeftId=rows.firstOrNull()?.id?:preview.id
         favorite.nextFocusRightId=preview.id
         favorite.nextFocusUpId=preview.id;favorite.nextFocusDownId=favorite.id

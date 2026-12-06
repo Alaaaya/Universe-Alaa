@@ -542,27 +542,29 @@ class FullscreenControls(
             } else if(dock==null&&hasFocus()){p.color=if(themed)Harak.GOLD else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(40f,40f,39f,p)}
             p.color=if(pillStyle) { if(hasFocus()||isPressed)0xff141419.toInt() else 0xffe6e6ee.toInt() }
                 else if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE;p.style=Paint.Style.STROKE;p.strokeWidth=2.8f;p.strokeJoin=Paint.Join.ROUND;p.strokeCap=Paint.Cap.ROUND
-            fun line(x:Float,y:Float,a:Float,b:Float)=c.drawLine(x,y,a,b,p)
-            fun triangle(x:Float,reverse:Boolean=false){val d=if(reverse)-1 else 1;val path=Path().apply{moveTo(x-6*d,29f);lineTo(x+9*d,40f);lineTo(x-6*d,51f);close()};p.style=Paint.Style.FILL;c.drawPath(path,p);p.style=Paint.Style.STROKE}
-            when(icon){
-                "channels"->{c.drawRoundRect(22f,24f,58f,56f,4f,4f,p);line(27f,34f,53f,34f);line(27f,44f,53f,44f)}
-                "more"->{p.style=Paint.Style.FILL;for(x in listOf(26f,40f,54f))c.drawCircle(x,40f,3.1f,p)}
-                "hd"->{c.drawRoundRect(18f,24f,62f,56f,5f,5f,p)
-                    line(27f,33f,27f,47f);line(35f,33f,35f,47f);line(27f,40f,35f,40f)
-                    val d=Path().apply{moveTo(43f,47f);lineTo(43f,33f);lineTo(47f,33f);quadTo(55f,33f,55f,40f);quadTo(55f,47f,47f,47f);close()};c.drawPath(d,p)}
-                "gear"->{c.drawCircle(40f,40f,13f,p);c.drawCircle(40f,40f,5f,p)
-                    for(i in 0..7){c.save();c.rotate(i*45f,40f,40f);line(40f,20f,40f,27f);c.restore()}}
-                "quality"->{c.drawCircle(40f,40f,13f,p);for(i in 0..7){c.save();c.rotate(i*45f,40f,40f);line(40f,19f,40f,25f);c.restore()}}
-                "pause"->{p.style=Paint.Style.FILL;c.drawRoundRect(30f,27f,36f,53f,1f,1f,p);c.drawRoundRect(44f,27f,50f,53f,1f,1f,p)}
-                "play"->triangle(40f)
-                "prev"->{line(27f,28f,27f,52f);triangle(43f,true)}
-                "next"->{triangle(37f);line(53f,28f,53f,52f)}
-                "rewind"->{triangle(32f,true);triangle(48f,true)}
-                "forward"->{triangle(32f);triangle(48f)}
-                "back"->{line(45f,27f,32f,40f);line(32f,40f,45f,53f)}
-                "audio"->{val path=Path().apply{moveTo(26f,35f);lineTo(33f,35f);lineTo(42f,27f);lineTo(42f,53f);lineTo(33f,45f);lineTo(26f,45f);close()};c.drawPath(path,p);c.drawArc(39f,28f,57f,52f,-55f,110f,false,p);c.drawArc(43f,22f,65f,58f,-55f,110f,false,p)}
-                "subs"->{c.drawRoundRect(23f,28f,57f,52f,4f,4f,p);line(29f,37f,35f,37f);line(42f,37f,51f,37f);line(29f,44f,42f,44f);line(47f,44f,51f,44f)}
-                "heart"->{val path=Path().apply{moveTo(40f,54f);cubicTo(12f,35f,29f,18f,40f,31f);cubicTo(51f,18f,68f,35f,40f,54f)};if(selectedIcon)p.style=Paint.Style.FILL;c.drawPath(path,p)}
+            // Glyphs draw from the shared vector icon set (Material Symbols Rounded 400 paths),
+            // tinted the same way the hand-drawn strokes were.
+            val glyphTint=if(pillStyle) { if(hasFocus()||isPressed)0xff141419.toInt() else 0xffe6e6ee.toInt() }
+                else if(goldStyle)CINEMA_GOLD else if(dock!=null) { if(hasFocus()||isPressed)Atlas.ink else accent } else if(goldFill)Harak.INK else if(selectedIcon||themed)accent else Color.WHITE
+            val glyphRes=when(icon){
+                "play"->R.drawable.ic_play_arrow
+                "pause"->R.drawable.ic_pause
+                "prev"->R.drawable.ic_skip_previous
+                "next"->R.drawable.ic_skip_next
+                "rewind"->R.drawable.ic_replay
+                "forward"->R.drawable.ic_forward
+                "back"->R.drawable.ic_arrow_back
+                "more"->R.drawable.ic_more_vert
+                "channels"->R.drawable.ic_tv
+                "hd","quality"->R.drawable.ic_hd
+                "subs"->R.drawable.ic_subtitles
+                "gear"->R.drawable.ic_settings
+                "audio"->R.drawable.ic_volume_up
+                "heart"->if(selectedIcon)R.drawable.ic_favorite else R.drawable.ic_favorite_border
+                else->R.drawable.ic_info
+            }
+            androidx.core.content.ContextCompat.getDrawable(context,glyphRes)?.mutate()?.let{glyph->
+                glyph.setTint(glyphTint);glyph.setBounds(14,14,66,66);glyph.draw(c)
             };c.restore()
             if(dock!=null){
                 if(dockLayout?.width!=width || dockLayoutHeight!=height || dockLayoutText!=dock){

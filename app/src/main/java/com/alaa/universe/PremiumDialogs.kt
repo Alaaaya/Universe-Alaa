@@ -23,7 +23,8 @@ object PremiumDialogs {
     fun focus(c:Context,primary:Boolean=false,danger:Boolean=false)=StateListDrawable().apply{
         val a=if(danger)0xffff747e.toInt() else accent(c)
         addState(intArrayOf(-android.R.attr.state_enabled),surface(c,0xff202c3d.toInt()))
-        addState(intArrayOf(android.R.attr.state_focused),surface(c,if(primary)a else 0xff29364a.toInt(),Color.WHITE))
+        // Focus language: primary = white fill + 3dp accent stroke; non-primary = #29364A fill + 3dp white stroke
+        addState(intArrayOf(android.R.attr.state_focused),GradientDrawable().apply{cornerRadius=dp(c,18).toFloat();setColor(if(primary)Color.WHITE else 0xff29364a.toInt());setStroke(dp(c,3),if(primary)a else Color.WHITE)})
         addState(intArrayOf(android.R.attr.state_pressed),surface(c,0xff34435a.toInt(),a))
         addState(intArrayOf(),surface(c,if(primary)(a and 0x00ffffff or 0xff000000.toInt()) else 0xff202c3d.toInt(),if(primary||danger)a else 0x334f6077))
     }
@@ -31,10 +32,14 @@ object PremiumDialogs {
         text=value;textSize=size;setTextColor(0xffc4cedf.toInt());textDirection=View.TEXT_DIRECTION_FIRST_STRONG
         setPadding(0,dp(c,8),0,dp(c,8))
     }
-    private fun buttonInk(color:Int)=ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),intArrayOf(0xffaab7ca.toInt(),color))
+    private fun buttonInk(color:Int,focused:Int=color)=ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused), intArrayOf()),
+        intArrayOf(0xffaab7ca.toInt(),focused,color))
     private const val DARK_INK=0xff090e17.toInt()
     fun button(c:Context,label:String,primary:Boolean=false,danger:Boolean=false,action:()->Unit)=Button(c).apply{
-        text=label;isAllCaps=false;textSize=14f;setTextColor(buttonInk(if(primary)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE))
+        val a=if(danger)0xffff747e.toInt() else accent(c)
+        val ink=if(primary)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE
+        text=label;isAllCaps=false;textSize=14f;setTextColor(buttonInk(ink,if(primary)a else ink))
         typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);background=focus(c,primary,danger)
         minimumHeight=dp(c,48);minHeight=dp(c,48);isFocusable=true;setPadding(dp(c,16),0,dp(c,16),0)
         setOnClickListener{action()}
@@ -71,8 +76,10 @@ object PremiumDialogs {
         walk(d.window!!.decorView)
         listOf(-1,-2,-3).forEach{which->d.getButton(which)?.let{b->
             val danger=which in dangerButtons
+            val a=if(danger)0xffff747e.toInt() else accent(c)
+            val ink=if(which == -1)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE
             b.isAllCaps=false;b.textSize=14f;b.background=focus(c,which == -1,danger)
-            b.setTextColor(buttonInk(if(which == -1)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE))
+            b.setTextColor(buttonInk(ink,if(which == -1)a else ink))
             b.minHeight=dp(c,48);b.minimumHeight=dp(c,48);b.includeFontPadding=true;b.setPadding(dp(c,16),0,dp(c,16),0)
             (b.layoutParams as? ViewGroup.MarginLayoutParams)?.let{it.setMargins(dp(c,4),dp(c,8),dp(c,4),dp(c,16));b.layoutParams=it}
         }}
