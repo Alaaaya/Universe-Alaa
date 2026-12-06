@@ -82,7 +82,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         }
         if(testMode)install(work()) else worker.execute{
             val result=runCatching{work()}
-            main.post{result.onSuccess(install).onFailure{if(serial==indexSerial){indexPending=false;toast("Catalogue unavailable. Please retry.")}}}
+            main.post{result.onSuccess(install).onFailure{if(serial==indexSerial){indexPending=false;toast(local("Catalogue unavailable. Please retry.","المكتبة غير متاحة. حاول مرة أخرى."))}}}
         }
         return indexReady()
     }
@@ -112,21 +112,21 @@ class ProviderUi(private val screen:UniverseScreen) {
         return "sort_"+bytes.joinToString(""){"%02x".format(it)}
     }
     private fun sortMode(kind:String)=sortPrefs.getString(sortKey(kind),"default")?:"default"
-    private fun sortLabel(kind:String)=when(sortMode(kind)){"year"->"السنة: الأحدث";"newest"->"الإضافات الأحدث";"popular"->"الأكثر مشاهدة";else->"ترتيب افتراضي"}
+    private fun sortLabel(kind:String)=when(sortMode(kind)){"year"->local("Year: newest first","السنة: الأحدث");"newest"->local("Newest first","الإضافات الأحدث");"popular"->local("Most watched","الأكثر مشاهدة");else->local("Default order","ترتيب افتراضي")}
     private fun sortMedia(values:List<MediaEntry>,kind:String):List<MediaEntry> = MediaSort.sort(values,kind,sortMode(kind))
     private fun showSortOptions(kind:String){
         if(kind=="live")return
-        val choices=arrayOf("ترتيب افتراضي","سنة الإصدار · الأحدث أولاً","الإضافات الأحدث أولاً","الأكثر مشاهدة")
-        PremiumDialogs.builder(context).setTitle("ترتيب ${if(kind=="movie")"الأفلام" else "المسلسلات"}").setItems(choices){_,which->
+        val choices=arrayOf(local("Default order","ترتيب افتراضي"),local("Release year · newest first","سنة الإصدار · الأحدث أولاً"),local("Newest additions first","الإضافات الأحدث أولاً"),local("Most watched","الأكثر مشاهدة"))
+        PremiumDialogs.builder(context).setTitle(local("Sort ${if(kind=="movie")"movies" else "series"}","ترتيب ${if(kind=="movie")"الأفلام" else "المسلسلات"}")).setItems(choices){_,which->
             val value=listOf("default","year","newest","popular")[which]
             if(value=="popular" && browseIndex?.hasSortData(kind,"popular") != true){
-                toast("المصدر ما بيوفر بيانات المشاهدات؛ ما في ترتيب شعبية موثوق.");return@setItems
+                toast(local("The source provides no view data; popularity order is not reliable.","المصدر ما بيوفر بيانات المشاهدات؛ ما في ترتيب شعبية موثوق."));return@setItems
             }
             if(value=="year" && browseIndex?.hasSortData(kind,"year") != true){
-                toast("المصدر ما بيوفر سنة إصدار للمحتوى؛ ما في ترتيب سنة موثوق.");return@setItems
+                toast(local("The source provides no release years; year order is not reliable.","المصدر ما بيوفر سنة إصدار للمحتوى؛ ما في ترتيب سنة موثوق."));return@setItems
             }
             if(value=="newest" && browseIndex?.hasSortData(kind,"newest") != true){
-                toast("المصدر ما بيوفر تاريخ الإضافة؛ ما في ترتيب أحدث موثوق.");return@setItems
+                toast(local("The source provides no add dates; newest order is not reliable.","المصدر ما بيوفر تاريخ الإضافة؛ ما في ترتيب أحدث موثوق."));return@setItems
             }
             sortPrefs.edit().putString(sortKey(kind),value).apply();orderRevision++;browseLists.clear();browse(kind,categoryOnlyView)
         }.show()
@@ -160,7 +160,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val ids=if(moving?.scope==scope)moving!!.ids(values.map(id)) else mediaOrder.ids(scope,values.map(id))
         return ids.mapNotNull{byId[it]}
     }
-    private fun allCategories()=ordered(listOf(MediaCategory("","All",mode),MediaCategory("favorites","Favorites",mode),MediaCategory("recent","Recently viewed",mode))+kindCategories(),true){it.id}
+    private fun allCategories()=ordered(listOf(MediaCategory("",local("All","الكل"),mode),MediaCategory("favorites",local("Favorites","المفضلة"),mode),MediaCategory("recent",local("Recently viewed","المشاهدة الأخيرة"),mode))+kindCategories(),true){it.id}
     private fun moveIds(categories:Boolean):List<String> {
         val move=moving
         return if(move!=null && !categories && !movingCategories)move.ids(moveAvailable)
@@ -178,10 +178,10 @@ class ProviderUi(private val screen:UniverseScreen) {
         val scope=orderScope(target.categoryRow)
         val entry=if(target.categoryRow)null else currentList.firstOrNull{it.id==target.id}
         val isRealCategory = target.categoryRow && target.id.isNotBlank() && target.id!="favorites" && target.id!="recent"
-        val labels=mutableListOf("نقل")
-        if(entry!=null)labels.add(if(identity(entry) in favorites)"احذف من المفضلة" else "أضف إلى المفضلة")
-        if(isRealCategory)labels.add("إخفاء")
-        val menu=PremiumDialogs.builder(context).setTitle("خيارات العنصر").setItems(labels.toTypedArray()){_,which->
+        val labels=mutableListOf(local("Move","نقل"))
+        if(entry!=null)labels.add(if(identity(entry) in favorites)local("Remove from favorites","احذف من المفضلة") else local("Add to favorites","أضف إلى المفضلة"))
+        if(isRealCategory)labels.add(local("Hide","إخفاء"))
+        val menu=PremiumDialogs.builder(context).setTitle(local("Item options","خيارات العنصر")).setItems(labels.toTypedArray()){_,which->
             clearMoveInput()
             if(scope!=orderScope(target.categoryRow))return@setItems
             if(which==0)beginMove(target)
@@ -227,7 +227,7 @@ class ProviderUi(private val screen:UniverseScreen) {
         val categories=movingCategories
         val focusId=move.id
         if(save && !mediaOrder.save(move.scope,move.ids(moveIds(categories)))){
-            toast("Could not save order. Try again.");return
+            toast(local("Could not save order. Try again.","ما قدرنا نحفظ الترتيب. حاول مرة أخرى."));return
         }
         moving=null
         orderRevision++;browseLists.clear()
@@ -240,18 +240,18 @@ class ProviderUi(private val screen:UniverseScreen) {
     fun hiddenCount(): Int = repository.hiddenLocalSnapshot().values.sumOf { it.size }
     fun hideCategoryFromUi(kind: String, id: String, name: String) {
         val ok = runCatching { repository.hideCategory(kind, id, name) }.getOrDefault(false)
-        if (!ok) { toast("ما قدرنا نخفي هالفئة"); return }
+        if (!ok) { toast(local("Could not hide this category","ما قدرنا نخفي هالفئة")); return }
         orderRevision++; browseLists.clear(); pendingLists.clear(); invalidateBrowseIndex()
         // If the hidden category was selected, fall back to All so the grid is not empty.
         if (category == id && mode == kind) { category = ""; offset = 0; catOffset = 0 }
-        toast("تم إخفاء الفئة — تجدها في الإعدادات")
+        toast(local("Category hidden — find it in Settings","تم إخفاء الفئة — تجدها في الإعدادات"))
         redrawBrowsePage()
     }
     fun unhideCategoryFromUi(kind: String, id: String) {
         val ok = runCatching { repository.unhideCategory(kind, id) }.getOrDefault(false)
-        if (!ok) { toast("ما قدرنا نرجع هالفئة"); return }
+        if (!ok) { toast(local("Could not restore this category","ما قدرنا نرجع هالفئة")); return }
         orderRevision++; browseLists.clear(); pendingLists.clear(); invalidateBrowseIndex()
-        toast("تمت إعادة الفئة، عم حدّث القائمة…")
+        toast(local("Category restored, updating the list…","تمت إعادة الفئة، عم حدّث القائمة…"))
         // Refresh category metadata on a worker, then redraw (entries load on open).
         if (testMode) { redrawBrowsePage(); return }
         val target = repository
@@ -396,7 +396,8 @@ class ProviderUi(private val screen:UniverseScreen) {
     }
     val playback=PlaybackSession(context,{repository},{message->renderStatus(message)},
         progressChanged={item,position,duration,ended->onPlaybackProgress(item,position,duration,ended)},
-        seriesScope={selected?.takeIf{it.kind=="series"}?.id})
+        seriesScope={selected?.takeIf{it.kind=="series"}?.id},
+        arabic={harak||atlas||screen.arabic||screen.homeTheme=="prayer"})
     private val panelNetwork=Executors.newSingleThreadExecutor()
     private val panelLoads=Executors.newSingleThreadExecutor()
     private val panel by lazy { PanelIntegration(
@@ -527,9 +528,9 @@ class ProviderUi(private val screen:UniverseScreen) {
             main.post {
                 busy=false
                 if(!closed&&token==generation){
-                    result.onSuccess{snapshot=it;redrawBrowsePage();if(notify)toast("Playlist updated")}
+                    result.onSuccess{snapshot=it;redrawBrowsePage();if(notify)toast(local("Playlist updated","تم تحديث القائمة"))}
                     result.onFailure { error ->
-                        if(notify) toast(if(error is ProviderFailure) error.message.orEmpty() else "Refresh failed. Saved playlist remains available.")
+                        if(notify) toast(if(error is ProviderFailure) error.message.orEmpty() else local("Refresh failed. Saved playlist remains available.","فشل التحديث. القائمة المحفوظة ما زالت متاحة."))
                     }
                 }
             }
@@ -540,7 +541,7 @@ class ProviderUi(private val screen:UniverseScreen) {
     private var connectDialog:AlertDialog?=null
     fun loginDialog(){
         connectDialog?.takeIf{it.isShowing}?.let{return}
-        if(busy){toast("Playlist is updating");return}
+        if(busy){toast(local("Playlist is updating","قائمة القنوات عم تتحدّث"));return}
         val phone=PhoneInput.enabled(context)
         val ar=atlas||screen.arabic||harak
         fun L(en:String,arb:String)=if(ar)arb else en
@@ -802,8 +803,8 @@ class ProviderUi(private val screen:UniverseScreen) {
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
     private fun confirmRemove(){
-        val ar=screen.arabic||(PhoneInput.enabled(context)&&harak);fun L(en:String,arb:String)=if(ar)arb else en
-        PremiumDialogs.builder(context).setTitle(L("Remove this playlist?","إزالة هذه القائمة؟"))
+        val ar=harak||atlas||screen.arabic||screen.homeTheme=="prayer";fun L(en:String,arb:String)=if(ar)arb else en
+        PremiumDialogs.builder(context).dangerButton(-1).setTitle(L("Remove this playlist?","إزالة هذه القائمة؟"))
             .setMessage(L("This deletes saved credentials and private cached lists from this device. You will need to enter the login again.","سيتم حذف بيانات الدخول المحفوظة والقوائم المخزنة من هذا الجهاز. ستحتاج إلى إدخال بيانات الدخول من جديد."))
             .setNegativeButton(L("Cancel","إلغاء"),null).setPositiveButton(L("Remove","إزالة")){_,_->
                 generation++;playback.stop();snapshot=null;favorites.clear();recents.clear();saveState()
@@ -833,14 +834,24 @@ class ProviderUi(private val screen:UniverseScreen) {
         if(harak){v.typeface=Harak.font(context);v.setTextColor(Harak.FG);v.gravity=Gravity.LEFT or Gravity.CENTER_VERTICAL}
         stage!!.put(v,x,y,w,h,size);return v
     }
-    private fun posterPlaceholder(e:MediaEntry):android.graphics.drawable.GradientDrawable {
+    private fun posterPlaceholder(e:MediaEntry):android.graphics.drawable.Drawable {
         val h=Math.abs(e.name.hashCode())
         val tops=intArrayOf(0xff38306b.toInt(),0xff1a4862.toInt(),0xff5a2a52.toInt(),0xff393368.toInt(),0xff21454c.toInt())
         val bots=intArrayOf(0xffad7fd2.toInt(),0xff88d3eb.toInt(),0xffef9ebe.toInt(),0xffd3b7ff.toInt(),0xff9ceacb.toInt())
-        return android.graphics.drawable.GradientDrawable(
+        val bitmap=android.graphics.Bitmap.createBitmap(240,360,android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(bitmap)
+        val gradient=android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(tops[h%tops.size],bots[h%bots.size])
-        ).apply{cornerRadius=16f}
+        ).apply{cornerRadius=16f;setBounds(0,0,240,360)}
+        gradient.draw(canvas)
+        val initial=if(e.name.isEmpty())"?" else String(Character.toChars(e.name.codePointAt(0)))
+        val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{
+            color=android.graphics.Color.WHITE;typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
+            textSize=110f;textAlign=android.graphics.Paint.Align.CENTER
+        }
+        canvas.drawText(initial,120f,180f-(paint.descent()+paint.ascent())/2f,paint)
+        return android.graphics.drawable.BitmapDrawable(context.resources,bitmap)
     }
     private fun artwork(e:MediaEntry,x:Int,y:Int,w:Int,h:Int){
         if(!testMode && !repository.isVisible(e))return
@@ -884,21 +895,21 @@ class ProviderUi(private val screen:UniverseScreen) {
         e.rating?.takeIf{it>0}?.let{"★ ${"%.1f".format(java.util.Locale.ROOT,it)}"}
     ).joinToString("  ·  ")
     private fun showEpg(){
-        val channel=playback.entry?.takeIf{it.kind=="live"}?:selected?.takeIf{it.kind=="live"}?:run{toast("اختار قناة مباشرة أولاً");return}
-        val operation=runCatching{repository.prepareEpg(channel)}.getOrElse{toast("دليل البرامج غير متاح لهذا المصدر");return}
-        toast("عم حمّل دليل البرامج…")
+        val channel=playback.entry?.takeIf{it.kind=="live"}?:selected?.takeIf{it.kind=="live"}?:run{toast(local("Choose a live channel first","اختار قناة مباشرة أولاً"));return}
+        val operation=runCatching{repository.prepareEpg(channel)}.getOrElse{toast(local("EPG is not available for this source","دليل البرامج غير متاح لهذا المصدر"));return}
+        toast(local("Loading EPG…","عم حمّل دليل البرامج…"))
         worker.execute{
             val result=runCatching{operation()}
             main.post{
                 if(closed)return@post
                 result.onSuccess{programs->
-                    if(programs.isEmpty()){toast("ما في بيانات دليل برامج لهالقناة");return@onSuccess}
+                    if(programs.isEmpty()){toast(local("No EPG data for this channel","ما في بيانات دليل برامج لهالقناة"));return@onSuccess}
                     val lines=programs.map{program->
                         val times=listOfNotNull(program.startTimestamp?.let{java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(it*1000))},program.endTimestamp?.let{java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(it*1000))}).joinToString("–")
                         listOf(times,program.title,program.description).filter{it.isNotBlank()}.joinToString("\n")
                     }
                     PremiumDialogs.builder(context).setTitle("دليل البرامج · ${channel.name}").setItems(lines.toTypedArray()){_,_->}.show()
-                }.onFailure{toast("ما قدرنا نحمّل دليل البرامج من المصدر")}
+                }.onFailure{toast(local("Could not load EPG from the source","ما قدرنا نحمّل دليل البرامج من المصدر"))}
             }
         }
     }
@@ -1007,7 +1018,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             main.post {
                 if(!closed && token==generation && category==c.id && mode==c.kind){
                     result.onSuccess{snapshot=it;browse(mode)}
-                    result.onFailure{toast("Category unavailable. Try again.")}
+                    result.onFailure{toast(local("Category unavailable. Try again.","الفئة غير متاحة. حاول مرة أخرى."))}
                 }
             }
         }
@@ -1131,7 +1142,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             val title=playback.entry?.name?:local("Live preview","معاينة البث")
             text(title,previewX,if(harak)515 else 680,previewWidth,90,35f)
             val open=button(local("Fullscreen","ملء الشاشة"),previewX,if(harak)620 else 800,if(harak)260 else 360,72){if(playback.entry!=null)fullscreen()}
-            val fav=button(local("Favorite","المفضّلة"),previewX,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast("Favorites updated")}}
+            val fav=button(local("Favorite","المفضّلة"),previewX,if(harak)718 else 890,if(harak)588 else 360,64){selected?.let{if(!favorites.add(identity(it)))favorites.remove(identity(it));saveState();toast(local("Favorites updated","تم تحديث المفضلة"))}}
             open.tag="provider-fullscreen";fav.tag="provider-favorite"
             cards.forEach{it.nextFocusRightId=open.id};open.nextFocusLeftId=cards.firstOrNull()?.id?:open.id
             fav.nextFocusLeftId=open.nextFocusLeftId;fav.nextFocusUpId=open.id
@@ -1772,21 +1783,21 @@ class ProviderUi(private val screen:UniverseScreen) {
 
     private fun moveHint()=local("↑ ↓ Move   OK Save   BACK Cancel","↑ ↓ انقل العنصر   ·   OK حفظ   ·   رجوع إلغاء")
     fun showQuickSearch(){
-        if(!ensureBrowseIndex()){toast("المكتبة لسا عم تتحمّل");return}
+        if(!ensureBrowseIndex()){toast(local("The library is still loading","المكتبة لسا عم تتحمّل"));return}
         val all=browseIndex?.all.orEmpty()
         val edit=EditText(context).apply{
-            hint="ابحث عن قناة أو فيلم أو مسلسل"
+            hint=local("Search a channel, movie or series","ابحث عن قناة أو فيلم أو مسلسل")
             inputType=InputType.TYPE_CLASS_TEXT
             setSingleLine(true)
             setPadding(PremiumDialogs.dp(context,18),PremiumDialogs.dp(context,12),PremiumDialogs.dp(context,18),PremiumDialogs.dp(context,12))
         }
         val list=ListView(context).apply{isFocusable=true;isFocusableInTouchMode=true;dividerHeight=1}
         val box=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(PremiumDialogs.dp(context,18),0,PremiumDialogs.dp(context,18),PremiumDialogs.dp(context,8));addView(edit,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,60)));addView(list,LinearLayout.LayoutParams(-1,PremiumDialogs.dp(context,440)))}
-        val dialog=AlertDialog.Builder(context).setTitle("بحث سريع").setView(box).setNegativeButton("إغلاق",null).create()
+        val dialog=PremiumDialogs.builder(context).setTitle(local("Quick search","بحث سريع")).setView(box).setNegativeButton(local("Close","إغلاق"),null).create()
         var matches=emptyList<MediaEntry>()
         fun showResults(values:List<MediaEntry>){
             matches=values
-            val labels=values.map{e->"${when(e.kind){"live"->"قناة";"movie"->"فيلم";else->"مسلسل"}}  ·  ${e.name}"}
+            val labels=values.map{e->"${when(e.kind){"live"->local("Channel","قناة");"movie"->local("Movie","فيلم");else->local("Series","مسلسل")}}  ·  ${e.name}"}
             list.adapter=ArrayAdapter(context,android.R.layout.simple_list_item_1,labels)
         }
         var queryToken=0
@@ -1815,6 +1826,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             }
         }
         dialog.setOnShowListener{
+            PremiumDialogs.style(dialog)
             val width=minOf(PremiumDialogs.dp(context,1250),(context.resources.displayMetrics.widthPixels*.90f).toInt())
             dialog.window?.setLayout(width,PremiumDialogs.dp(context,610))
             edit.requestFocus()
@@ -2017,7 +2029,7 @@ class ProviderUi(private val screen:UniverseScreen) {
             val play=if(harak) Harak.button(stage!!,playLabel,650,670,480,90,26f,primary=true){playChecked(e,point?.positionMs?:0L);fullscreen()}
                   else button(playLabel,if(atlas)75 else 720,800,if(point!=null&&atlas)470 else 480,90){playChecked(e,point?.positionMs?:0L);fullscreen()}
             val start=if(point!=null&&atlas)button("ابدأ من البداية",560,800,335,90){playChecked(e,0L);fullscreen()} else null
-            val fav=button(if(harak||atlas){if(identity(e) in favorites)"إزالة من المفضلة" else "إضافة إلى المفضلة"}else if(identity(e) in favorites)"Remove Favorite" else "Add Favorite",if(atlas&&point!=null)920 else if(atlas)585 else if(harak)1160 else 1230,if(harak)670 else 800,if(atlas&&point!=null)450 else 570,90){if(!favorites.add(identity(e)))favorites.remove(identity(e));saveState();detail(false)}
+            val fav=button(if(harak||atlas||screen.arabic||screen.homeTheme=="prayer"){if(identity(e) in favorites)"إزالة من المفضلة" else "إضافة إلى المفضلة"}else if(identity(e) in favorites)"Remove Favorite" else "Add Favorite",if(atlas&&point!=null)920 else if(atlas)585 else if(harak)1160 else 1230,if(harak)670 else 800,if(atlas&&point!=null)450 else 570,90){if(!favorites.add(identity(e)))favorites.remove(identity(e));saveState();detail(false)}
             play.nextFocusRightId=start?.id?:fav.id;start?.nextFocusLeftId=play.id;start?.nextFocusRightId=fav.id;fav.nextFocusLeftId=start?.id?:play.id;focus(play)
         } else {
             val loading=text(local("Loading seasons and episodes…","جارٍ تحميل المواسم والحلقات…"),if(atlas)75 else 720,220,1100,100,36f)
@@ -2726,9 +2738,9 @@ class ProviderUi(private val screen:UniverseScreen) {
         val categoryName=snapshot?.categories?.firstOrNull{it.kind==item.kind && it.id==item.categoryId}?.name.orEmpty()
         val episodeIndex=if(item.kind=="episode") episodeList.asSequence().filter{it.season==item.season}.indexOfFirst{it.id==item.id} else -1
         return when(item.kind){
-            "live"->categoryName.ifBlank{if(atlas)"بث مباشر" else "Live TV"}
-            "episode"->listOfNotNull(parent?.name, "S${item.season}"+if(episodeIndex>=0)"E${episodeIndex+1}" else "", if(atlas)"حلقة" else "Episode").joinToString(" · ")
-            else->categoryName.ifBlank{if(atlas)"فيلم" else "Movie"}
+            "live"->categoryName.ifBlank{if(harak||atlas||screen.arabic||screen.homeTheme=="prayer")"بث مباشر" else "Live TV"}
+            "episode"->listOfNotNull(parent?.name, "S${item.season}"+if(episodeIndex>=0)"E${episodeIndex+1}" else "", if(harak||atlas||screen.arabic||screen.homeTheme=="prayer")"حلقة" else "Episode").joinToString(" · ")
+            else->categoryName.ifBlank{if(harak||atlas||screen.arabic||screen.homeTheme=="prayer")"فيلم" else "Movie"}
         }
     }
     /** Fast channel/episode switch: keep PlayerView surface and controls alive; false if a rebuild is needed. */

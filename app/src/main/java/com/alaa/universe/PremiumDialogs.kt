@@ -40,11 +40,14 @@ object PremiumDialogs {
         setOnClickListener{action()}
     }
     class Builder(private val c:Context):AlertDialog.Builder(c,android.R.style.Theme_Material_NoActionBar){
-        override fun create():AlertDialog=super.create().also{d->d.setOnShowListener{style(d)}}
+        private val dangerButtons=mutableSetOf<Int>()
+        /** Mark a dialog button (e.g. -1 positive) as danger-styled, by role not by label text. */
+        fun dangerButton(which:Int)=apply{dangerButtons.add(which)}
+        override fun create():AlertDialog=super.create().also{d->d.setOnShowListener{style(d,dangerButtons)}}
         override fun show():AlertDialog=create().also{it.show()}
     }
     fun builder(c:Context)=Builder(c)
-    fun style(d:AlertDialog){
+    fun style(d:AlertDialog,dangerButtons:Set<Int> = emptySet()){
         val c=d.context
         d.window?.apply{
             setBackgroundDrawable(surface(c,0xff101722.toInt(),accent(c)))
@@ -67,7 +70,7 @@ object PremiumDialogs {
         }
         walk(d.window!!.decorView)
         listOf(-1,-2,-3).forEach{which->d.getButton(which)?.let{b->
-            val danger=b.text.toString().contains("Remove",true)
+            val danger=which in dangerButtons
             b.isAllCaps=false;b.textSize=14f;b.background=focus(c,which == -1,danger)
             b.setTextColor(buttonInk(if(which == -1)DARK_INK else if(danger)0xffff929b.toInt() else Color.WHITE))
             b.minHeight=dp(c,48);b.minimumHeight=dp(c,48);b.includeFontPadding=true;b.setPadding(dp(c,16),0,dp(c,16),0)

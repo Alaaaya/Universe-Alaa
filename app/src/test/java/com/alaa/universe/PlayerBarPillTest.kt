@@ -74,11 +74,11 @@ class PlayerBarPillTest {
   controller.pause().stop().destroy()
  }
 
- @Test fun arabicClockUsesIndicDigits(){
+ @Test fun arabicClockUsesLatinDigits(){
   val text=PlayerBarStyle.arabicClock()
-  assertTrue(text.all{it in '٠'..'٩' || it==':' || it==' ' || it=='ص' || it=='م'})
+  assertTrue(text.all{it in '0'..'9' || it==':' || it==' ' || it=='ص' || it=='م'})
   assertTrue(text.endsWith(" ص") || text.endsWith(" م"))
-  assertEquals("١٢:٣٤",PlayerBarStyle.arabicDigits("12:34"))
+  assertEquals("12:34",PlayerBarStyle.arabicDigits("12:34"))
  }
 
  @Test fun currentBarStaysUnchangedWhenSettingIsCurrent(){

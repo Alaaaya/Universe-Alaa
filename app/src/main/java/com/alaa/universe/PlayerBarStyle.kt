@@ -49,13 +49,10 @@ object PlayerBarStyle {
             .show()
     }
 
-    private val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
+    /** Latin digits everywhere (LTR app). Kept for API compatibility. */
+    fun arabicDigits(value: String): String = value
 
-    fun arabicDigits(value: String): String = value.map { c ->
-        if (c in '0'..'9') arabicDigits[c - '0'] else c
-    }.joinToString("")
-
-    /** Arabic-Indic 12-hour clock, e.g. ١٠:٠٦ م */
+    /** 12-hour clock with Latin digits, e.g. 10:06 م */
     fun arabicClock(epochMillis: Long = System.currentTimeMillis()): String {
         val cal = java.util.Calendar.getInstance()
         cal.timeInMillis = epochMillis
@@ -63,6 +60,6 @@ object PlayerBarStyle {
         val minute = cal.get(java.util.Calendar.MINUTE)
         val hour12 = when (val h = hour24 % 12) { 0 -> 12 else -> h }
         val amPm = if (hour24 < 12) "ص" else "م"
-        return arabicDigits("%02d:%02d".format(hour12, minute)) + " " + amPm
+        return "%02d:%02d".format(hour12, minute) + " " + amPm
     }
 }

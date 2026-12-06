@@ -29,8 +29,10 @@ class PlaybackSession(
     private val repositoryProvider:()->ProviderRepository,
     private val status:(String)->Unit,
     private val progressChanged:(MediaEntry,Long,Long,Boolean)->Unit = { _,_,_,_-> },
-    private val seriesScope:()->String? = { null }
+    private val seriesScope:()->String? = { null },
+    private val arabic:()->Boolean = { false }
 ) : AdhanChannel {
+    private fun s(en:String,ar:String)=if(arabic())ar else en
     constructor(context:Context, fixed:ProviderRepository, status:(String)->Unit):this(context,{fixed},status)
     private val repository get()=repositoryProvider()
     init { androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF); AdhanManager.attach(this) }
@@ -190,8 +192,8 @@ class PlaybackSession(
         val prefs=trackPrefs
         val saved=runCatching{prefs.getString("subtitle_style_$key",null)?.let(::JSONObject)}.getOrNull()?:JSONObject()
         val size=saved.optInt("size",1);val background=saved.optBoolean("background",true)
-        val options=arrayOf("حجم صغير","حجم متوسط","حجم كبير",if(background)"إخفاء خلفية الترجمة" else "إظهار خلفية الترجمة")
-        PremiumDialogs.builder(context).setTitle("مظهر الترجمة").setSingleChoiceItems(options, -1){dialog,which->
+        val options=arrayOf(s("Small size","حجم صغير"),s("Medium size","حجم متوسط"),s("Large size","حجم كبير"),if(background)s("Hide subtitle background","إخفاء خلفية الترجمة") else s("Show subtitle background","إظهار خلفية الترجمة"))
+        PremiumDialogs.builder(context).setTitle(s("Subtitle appearance","مظهر الترجمة")).setSingleChoiceItems(options, -1){dialog,which->
             val next=saved
             when(which){0,1,2->next.put("size",which);3->next.put("background",!background)}
             prefs.edit().putString("subtitle_style_$key",next.toString()).apply()
@@ -199,34 +201,34 @@ class PlaybackSession(
         }.show()
     }
     fun sleepTimerMenu(){
-        val options=arrayOf("إيقاف المؤقت","15 دقيقة","30 دقيقة","45 دقيقة","60 دقيقة","90 دقيقة")
-        PremiumDialogs.builder(context).setTitle("مؤقت النوم").setItems(options){_,which->
-            if(which==0){sleepHandler.removeCallbacks(sleepStop);status("Sleep timer off")}
-            else {sleepHandler.removeCallbacks(sleepStop);sleepHandler.postDelayed(sleepStop,longArrayOf(0,15,30,45,60,90)[which]*60_000L);status("Sleep timer set")}
+        val options=arrayOf(s("Turn off timer","إيقاف المؤقت"),s("15 minutes","15 دقيقة"),s("30 minutes","30 دقيقة"),s("45 minutes","45 دقيقة"),s("60 minutes","60 دقيقة"),s("90 minutes","90 دقيقة"))
+        PremiumDialogs.builder(context).setTitle(s("Sleep timer","مؤقت النوم")).setItems(options){_,which->
+            if(which==0){sleepHandler.removeCallbacks(sleepStop);status(s("Sleep timer off","تم إيقاف مؤقت النوم"))}
+            else {sleepHandler.removeCallbacks(sleepStop);sleepHandler.postDelayed(sleepStop,longArrayOf(0,15,30,45,60,90)[which]*60_000L);status(s("Sleep timer set","تم ضبط مؤقت النوم"))}
         }.show()
     }
     private val sleepHandler=Handler(Looper.getMainLooper())
-    private val sleepStop=Runnable{player?.pause();checkpoint();status("Sleep timer finished")}
+    private val sleepStop=Runnable{player?.pause();checkpoint();status(s("Sleep timer finished","انتهى مؤقت النوم"))}
     fun moreMenu(){
         val vod=entry?.kind in setOf("movie","episode")
         val items=mutableListOf<Pair<String,()->Unit>>()
-        items.add((if(AdhanPrefs.isEnabled(context))"تفعيل أذان الصلاة: مفعّل ✓" else "تفعيل أذان الصلاة: معطّل") to {
+        items.add((if(AdhanPrefs.isEnabled(context))s("Prayer adhan: on ✓","تفعيل أذان الصلاة: مفعّل ✓") else s("Prayer adhan: off","تفعيل أذان الصلاة: معطّل")) to {
             val nowOn=!AdhanPrefs.isEnabled(context)
             AdhanPrefs.setEnabled(context,nowOn)
             if(nowOn)AdhanScheduler.schedule(context) else AdhanScheduler.cancel(context)
-            status(if(nowOn)"Adhan enabled" else "Adhan disabled")
+            status(if(nowOn)s("Adhan enabled","تم تفعيل الأذان") else s("Adhan disabled","تم إيقاف الأذان"))
         })
-        items.add("صوت المؤذّن: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}" to {
-            AdhanVoicePicker.show(context) { status("تم اختيار صوت المؤذّن") }
+        items.add("${s("Adhan voice","صوت المؤذّن")}: ${AdhanVoices.ALL[AdhanPrefs.voiceIndex(context)].label}" to {
+            AdhanVoicePicker.show(context) { status(s("Adhan voice selected","تم اختيار صوت المؤذّن")) }
         })
-        if(vod){items.add("Audio track" to {tracks(C.TRACK_TYPE_AUDIO)});items.add("Subtitle track" to {tracks(C.TRACK_TYPE_TEXT)});items.add("Subtitle appearance" to {subtitleAppearanceMenu()});items.add("Playback speed" to {speedMenu()})}
-        items.add("Aspect ratio" to {aspectRatioMenu()});items.add("Sleep timer" to {sleepTimerMenu()})
-        PremiumDialogs.builder(context).setTitle("Playback options").setItems(items.map{it.first}.toTypedArray()){_,i->items.getOrNull(i)?.second?.invoke()}.show()
+        if(vod){items.add(s("Audio track","المسار الصوتي") to {tracks(C.TRACK_TYPE_AUDIO)});items.add(s("Subtitle track","مسار الترجمة") to {tracks(C.TRACK_TYPE_TEXT)});items.add(s("Subtitle appearance","مظهر الترجمة") to {subtitleAppearanceMenu()});items.add(s("Playback speed","سرعة التشغيل") to {speedMenu()})}
+        items.add(s("Aspect ratio","نسبة العرض") to {aspectRatioMenu()});items.add(s("Sleep timer","مؤقت النوم") to {sleepTimerMenu()})
+        PremiumDialogs.builder(context).setTitle(s("Playback options","خيارات التشغيل")).setItems(items.map{it.first}.toTypedArray()){_,i->items.getOrNull(i)?.second?.invoke()}.show()
     }
     fun aspectRatioMenu(){
         val current=savedResizeMode()
         val checked=when(current){AspectRatioFrameLayout.RESIZE_MODE_FIT->0;AspectRatioFrameLayout.RESIZE_MODE_ZOOM->2;else->1}
-        PremiumDialogs.builder(context).setTitle("نسبة العرض").setSingleChoiceItems(arrayOf("Fit — إظهار كامل","Fill — ملء الشاشة","Zoom — تكبير"),checked){dialog,n->
+        PremiumDialogs.builder(context).setTitle(s("Aspect ratio","نسبة العرض")).setSingleChoiceItems(arrayOf(s("Fit — full view","Fit — إظهار كامل"),s("Fill — full screen","Fill — ملء الشاشة"),s("Zoom — magnified","Zoom — تكبير")),checked){dialog,n->
             val mode=when(n){1->AspectRatioFrameLayout.RESIZE_MODE_FILL;2->AspectRatioFrameLayout.RESIZE_MODE_ZOOM;else->AspectRatioFrameLayout.RESIZE_MODE_FIT}
             trackPrefs.edit().putString("resize_mode",when(n){1->"fill";2->"zoom";else->"fit"}).apply()
             view?.resizeMode=mode;dialog.dismiss()
@@ -237,7 +239,7 @@ class PlaybackSession(
         val p=player?:return
         val speeds=floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
         val labels=speeds.map{speed->(if(kotlin.math.abs(p.playbackParameters.speed-speed)<0.01f)"✓ " else "")+"${speed}×"}.toTypedArray()
-        PremiumDialogs.builder(context).setTitle("Playback speed").setItems(labels){_,which->p.setPlaybackSpeed(speeds[which])}.show()
+        PremiumDialogs.builder(context).setTitle(s("Playback speed","سرعة التشغيل")).setItems(labels){_,which->p.setPlaybackSpeed(speeds[which])}.show()
     }
     fun trackMenu()=moreMenu()
     private fun trackPreferenceKey(type:Int):String? {
@@ -282,12 +284,12 @@ class PlaybackSession(
         val p=player?:return
         val options=mutableListOf<Pair<Tracks.Group,Int>>()
         p.currentTracks.groups.filter{it.type==type}.forEach{g->repeat(g.length){if(g.isTrackSupported(it))options.add(g to it)}}
-        val labels=mutableListOf(if(type==C.TRACK_TYPE_TEXT)"Off" else "Auto")
+        val labels=mutableListOf(if(type==C.TRACK_TYPE_TEXT)s("Off","إيقاف") else s("Auto","تلقائي"))
         options.forEachIndexed { n,(g,i)->
             val f=g.getTrackFormat(i);labels.add(listOfNotNull(f.label,f.language?.takeIf{it!="und"},if(type==C.TRACK_TYPE_VIDEO&&f.height>0)"${f.height}p" else null).distinct().joinToString(" · ").ifBlank{"Track ${n+1}"})
         }
-        if(options.isEmpty())labels.add("No supported embedded tracks")
-        PremiumDialogs.builder(context).setTitle(if(type==C.TRACK_TYPE_TEXT)"Subtitles" else if(type==C.TRACK_TYPE_VIDEO)"Quality" else "Audio")
+        if(options.isEmpty())labels.add(s("No supported embedded tracks","لا توجد مسارات مدمجة مدعومة"))
+        PremiumDialogs.builder(context).setTitle(if(type==C.TRACK_TYPE_TEXT)s("Subtitles","الترجمة") else if(type==C.TRACK_TYPE_VIDEO)s("Quality","الجودة") else s("Audio","الصوت"))
             .setItems(labels.toTypedArray()){_,i->
                 if(i==0){
                     p.trackSelectionParameters=p.trackSelectionParameters.buildUpon().clearOverridesOfType(type).setTrackTypeDisabled(type,type==C.TRACK_TYPE_TEXT).build()

@@ -49,12 +49,8 @@ object SeriesPageStyles {
     /** Latin tokens (4K, EP, English titles) isolated so bidi order stays correct. */
     fun lri(s: String): String = "\u2066" + s + "\u2069"
 
-    /** Arabic-Indic digits (٠١٢٣) for Arabic text: 2026 -> ٢٠٢٦. */
-    fun arDigits(v: Any?): String = when (v) {
-        null -> ""
-        is Number -> arDigits(v.toString())
-        else -> v.toString().map { ('٠' + (it - '0')).takeIf { c -> it.isDigit() } ?: it }.joinToString("")
-    }
+    /** Latin digits everywhere (LTR app): 2026 stays 2026. Kept for API compatibility. */
+    fun arDigits(v: Any?): String = v?.toString() ?: ""
 
     /** "الموسم ١" / "الحلقة ٣" with Arabic-Indic digits. */
     fun arWord(word: String, n: Int): String = word + " " + arDigits(n)

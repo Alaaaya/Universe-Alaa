@@ -51,14 +51,8 @@ object VodBrowseStyles {
     /** Latin tokens (8K, 4K, English titles) isolated so bidi order stays correct. */
     fun lri(s: String): String = "\u2066" + s + "\u2069"
 
-    /** Arabic-Indic digits (٠١٢٣) for Arabic text: 2026 -> ٢٠٢٦. */
-    fun arDigits(v: Any?): String = when (v) {
-        null -> ""
-        is Number -> arDigits(v.toString())
-        else -> v.toString().map { c ->
-            if (c.isDigit()) ('٠' + (c - '0')) else c
-        }.joinToString("")
-    }
+    /** Latin digits everywhere (LTR app): 2026 stays 2026. Kept for API compatibility. */
+    fun arDigits(v: Any?): String = v?.toString() ?: ""
 
     /** Counts like "٨٤٢ فيلم" with Arabic-Indic digits. */
     fun arCount(n: Int, noun: String): String = arDigits(n) + " " + noun
