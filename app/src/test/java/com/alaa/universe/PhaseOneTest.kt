@@ -37,7 +37,7 @@ class PhaseOneTest {
   val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888);a.screen.draw(Canvas(b))
   File("build/test-artifacts/prayer-theme").apply{mkdirs()};File("build/test-artifacts/prayer-theme/home.png").outputStream().use{b.compress(Bitmap.CompressFormat.PNG,100,it)}
   val stage=a.screen.getChildAt(0) as android.view.ViewGroup
-  val settings=(0 until stage.childCount).map{stage.getChildAt(it)}.first{it.contentDescription=="الإعدادات" // prayer home tiles are Arabic (Step 4)}
+  val settings=(0 until stage.childCount).map{stage.getChildAt(it)}.first{it.contentDescription=="الإعدادات"}
   assertTrue(settings.requestFocus());key(a,23);assertEquals("themes",a.screen.page);a.finish()
  }
  @Test fun redAllScreens(){

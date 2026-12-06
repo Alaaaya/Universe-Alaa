@@ -20,7 +20,7 @@ class PrayerMidnightRefreshTest {
         val fmt=java.text.SimpleDateFormat("dd MMMM yyyy",java.util.Locale.getDefault()).apply{timeZone=tz}
         val cal=java.util.Calendar.getInstance(tz)
         cal.set(java.util.Calendar.HOUR_OF_DAY,23);cal.set(java.util.Calendar.MINUTE,59);cal.set(java.util.Calendar.SECOND,0);cal.set(java.util.Calendar.MILLISECOND,0)
-        val before=Date(cal.time);cal.add(java.util.Calendar.MINUTE,2);val after=Date(cal.time)
+        val before=Date(cal.timeInMillis);cal.add(java.util.Calendar.MINUTE,2);val after=Date(cal.timeInMillis)
         val c=Robolectric.buildActivity(HomeActivity::class.java).create()
         val s=c.get().screen
         s.provider.testMode=true; s.homeTheme="prayer"
